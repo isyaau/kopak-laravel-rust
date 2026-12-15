@@ -1,10 +1,17 @@
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+use laravel::auth::Authenticated;
 use laravel::http::client;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::Value;
 
+use crate::models::User;
+
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const API: &str = "https://api.github.com/repos/isyaau/kopak-laravel-rust";
+const ADMIN_BAWAAN: &str = "admin@kopin.id";
 
 #[derive(serde::Serialize)]
 pub struct CommitInfo {
@@ -12,6 +19,32 @@ pub struct CommitInfo {
     pub message: String,
     pub author: String,
     pub tanggal: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(default)]
+pub struct UpdateStatus {
+    pub state: String,
+    pub step: String,
+    pub progress: u8,
+    pub log: Vec<String>,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub error: Option<String>,
+}
+
+impl Default for UpdateStatus {
+    fn default() -> Self {
+        Self {
+            state: "idle".to_string(),
+            step: "Belum ada pembaruan yang dijalankan".to_string(),
+            progress: 0,
+            log: Vec::new(),
+            started_at: None,
+            finished_at: None,
+            error: None,
+        }
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -197,11 +230,122 @@ async fn periksa_pembaruan() -> UpdateInfo {
     }
 }
 
-pub async fn index() -> Page {
+fn boleh_update(user: &User) -> bool {
+    let admin = std::env::var("UPDATE_ADMIN_EMAIL").unwrap_or_else(|_| ADMIN_BAWAAN.to_string());
+
+    user.email.eq_ignore_ascii_case(admin.trim())
+}
+
+fn status_path() -> PathBuf {
+    std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("storage")
+        .join("logs")
+        .join("pembaruan-status.json")
+}
+
+fn baca_status() -> UpdateStatus {
+    std::fs::read_to_string(status_path())
+        .ok()
+        .and_then(|isi| serde_json::from_str(isi.trim_start_matches('\u{feff}')).ok())
+        .unwrap_or_default()
+}
+
+fn tulis_status(status: &UpdateStatus) -> std::io::Result<()> {
+    let path = status_path();
+
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let isi = serde_json::to_string_pretty(status).unwrap_or_default();
+    std::fs::write(path, isi)
+}
+
+fn jalankan_skrip_update() -> std::io::Result<()> {
+    let root = std::env::current_dir()?;
+    let skrip = root.join("scripts").join("pembaruan.ps1");
+    let exe = std::env::current_exe()?;
+
+    let mut command = Command::new("powershell");
+    command
+        .arg("-NoProfile")
+        .arg("-ExecutionPolicy")
+        .arg("Bypass")
+        .arg("-File")
+        .arg(&skrip)
+        .arg("-ProjectDir")
+        .arg(&root)
+        .arg("-ServerPid")
+        .arg(std::process::id().to_string())
+        .arg("-ExePath")
+        .arg(&exe)
+        .arg("-StatusPath")
+        .arg(status_path())
+        .current_dir(&root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+
+        // CREATE_NO_WINDOW | DETACHED_PROCESS: skrip tetap hidup saat server dihentikan.
+        command.creation_flags(0x0800_0000 | 0x0000_0008);
+    }
+
+    command.spawn()?;
+
+    Ok(())
+}
+
+pub async fn index(Authenticated(user): Authenticated<User>) -> Page {
     inertia::render(
         "Pembaruan/Index",
         props! {
             info => periksa_pembaruan().await,
+            status => baca_status(),
+            bisa_update => boleh_update(&user),
         },
     )
+}
+
+pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+    if !boleh_update(&user) {
+        laravel::abort!(403);
+    }
+
+    if baca_status().state == "running" {
+        inertia::flash("toast_error", "Pembaruan sedang berjalan. Tunggu hingga selesai.")?;
+
+        return Ok(redirect!(index));
+    }
+
+    let awal = UpdateStatus {
+        state: "running".to_string(),
+        step: "Menyiapkan pembaruan".to_string(),
+        progress: 2,
+        log: vec!["Pembaruan dimulai oleh administrator.".to_string()],
+        started_at: Some(laravel::now().format("%Y-%m-%d %H:%M:%S")),
+        finished_at: None,
+        error: None,
+    };
+
+    if let Err(pesan) = tulis_status(&awal).and_then(|_| jalankan_skrip_update()) {
+        inertia::flash("toast_error", format!("Pembaruan tidak dapat dimulai: {pesan}"))?;
+
+        return Ok(redirect!(index));
+    }
+
+    inertia::flash(
+        "toast",
+        "Pembaruan dimulai. Server akan restart otomatis; halaman ini akan memantau prosesnya.",
+    )?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn status() -> Json<UpdateStatus> {
+    Json(baca_status())
 }

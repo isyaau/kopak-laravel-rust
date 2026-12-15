@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import {
     AlertTriangle,
@@ -9,10 +9,13 @@ import {
     CloudDownload,
     ExternalLink,
     GitBranch,
+    Loader2,
+    Play,
     RefreshCw,
     ShieldCheck,
     Sparkles,
     Terminal,
+    WifiOff,
 } from 'lucide-react';
 
 import { formatDate } from '@/lib/utils';
@@ -44,6 +47,18 @@ interface UpdateInfo {
 
 interface Props {
     info: UpdateInfo;
+    status: UpdateStatus;
+    bisa_update: boolean;
+}
+
+interface UpdateStatus {
+    state: string;
+    step: string;
+    progress: number;
+    log: string[];
+    started_at: string | null;
+    finished_at: string | null;
+    error: string | null;
 }
 
 const langkahUpdate = [
@@ -110,7 +125,50 @@ function CommandRow({ label, command }: { label: string; command: string }) {
     );
 }
 
-export default function Index({ info }: Props) {
+export default function Index({ info, status: statusAwal, bisa_update }: Props) {
+    const [proses, setProses] = useState<UpdateStatus>(statusAwal);
+    const [terputus, setTerputus] = useState(false);
+    const sedangBerjalan = proses.state === 'running';
+
+    useEffect(() => {
+        if (!sedangBerjalan) return;
+
+        let aktif = true;
+
+        const periksaStatus = async () => {
+            try {
+                const response = await fetch('/pembaruan/status', {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                });
+
+                if (!response.ok) throw new Error('status tidak tersedia');
+
+                const data = (await response.json()) as UpdateStatus;
+
+                if (!aktif) return;
+
+                setProses(data);
+                setTerputus(false);
+            } catch {
+                if (aktif) setTerputus(true);
+            }
+        };
+
+        void periksaStatus();
+        const timer = window.setInterval(() => void periksaStatus(), 2000);
+
+        return () => {
+            aktif = false;
+            window.clearInterval(timer);
+        };
+    }, [sedangBerjalan]);
+
+    const mulaiUpdate = () => {
+        setTerputus(false);
+        router.post('/pembaruan/jalankan', {}, { preserveScroll: true });
+    };
+
     const status = info.error ? 'error' : info.ada_pembaruan ? 'update' : info.versi_terbaru ? 'latest' : 'empty';
     const statusTone =
         status === 'update'
@@ -135,6 +193,12 @@ export default function Index({ info }: Props) {
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                        {bisa_update && (
+                            <Button size="sm" onClick={mulaiUpdate} disabled={sedangBerjalan}>
+                                {sedangBerjalan ? <Loader2 className="animate-spin" /> : <Play />}
+                                {sedangBerjalan ? 'Sedang Memperbarui...' : 'Update Sekarang'}
+                            </Button>
+                        )}
                         <Button
                             variant="outline"
                             size="sm"
@@ -152,6 +216,111 @@ export default function Index({ info }: Props) {
                         </Button>
                     </div>
                 </div>
+
+                {proses.state !== 'idle' && (
+                    <div
+                        className={`rounded-2xl border p-5 shadow-sm ${
+                            proses.state === 'success'
+                                ? 'border-success/40 bg-success/5'
+                                : proses.state === 'failed'
+                                  ? 'border-destructive/40 bg-destructive/5'
+                                  : 'border-primary/40 bg-primary/5'
+                        }`}
+                    >
+                        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                            <div className="flex items-start gap-3">
+                                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-background shadow-sm">
+                                    {proses.state === 'running' ? (
+                                        <Loader2 className="size-5 animate-spin text-primary" />
+                                    ) : proses.state === 'success' ? (
+                                        <CheckCircle2 className="size-5 text-success" />
+                                    ) : (
+                                        <AlertTriangle className="size-5 text-destructive" />
+                                    )}
+                                </div>
+                                <div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h2 className="text-base font-semibold">
+                                            {proses.state === 'running'
+                                                ? 'Pembaruan sedang berjalan'
+                                                : proses.state === 'success'
+                                                  ? 'Pembaruan berhasil'
+                                                  : 'Pembaruan gagal'}
+                                        </h2>
+                                        <Badge
+                                            variant={
+                                                proses.state === 'success'
+                                                    ? 'success'
+                                                    : proses.state === 'failed'
+                                                      ? 'destructive'
+                                                      : 'default'
+                                            }
+                                        >
+                                            {proses.progress}%
+                                        </Badge>
+                                    </div>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                        {proses.step}
+                                        {proses.error ? ` — ${proses.error}` : ''}
+                                    </p>
+                                </div>
+                            </div>
+                            {proses.state === 'success' && (
+                                <Button variant="outline" size="sm" onClick={() => router.reload()}>
+                                    <RefreshCw />
+                                    Muat Ulang Halaman
+                                </Button>
+                            )}
+                            {proses.state === 'failed' && bisa_update && (
+                                <Button size="sm" onClick={mulaiUpdate}>
+                                    <Play />
+                                    Coba Lagi
+                                </Button>
+                            )}
+                        </div>
+
+                        {proses.state === 'running' && (
+                            <div className="mt-4 space-y-2">
+                                <div className="h-2 overflow-hidden rounded-full bg-muted">
+                                    <div
+                                        className="h-full rounded-full bg-primary transition-all"
+                                        style={{ width: `${Math.min(100, Math.max(0, proses.progress))}%` }}
+                                    />
+                                </div>
+                                {terputus && (
+                                    <p className="flex items-center gap-1.5 text-xs text-warning">
+                                        <WifiOff className="size-3.5" />
+                                        Koneksi terputus sementara karena server sedang restart. Menunggu server
+                                        kembali...
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
+                        <details className="mt-4" open={proses.state === 'failed'}>
+                            <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                                Lihat log pembaruan
+                            </summary>
+                            <div className="mt-2 max-h-56 overflow-y-auto rounded-lg bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
+                                {proses.log.length === 0 ? (
+                                    <div>Menunggu log...</div>
+                                ) : (
+                                    proses.log.map((baris, index) => (
+                                        <div key={index} className="whitespace-pre-wrap break-all">
+                                            {baris}
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </details>
+
+                        {proses.state === 'running' && (
+                            <p className="mt-3 text-xs text-muted-foreground">
+                                Jangan tutup halaman ini. Server akan restart otomatis setelah proses build selesai.
+                            </p>
+                        )}
+                    </div>
+                )}
 
                 <div className={`rounded-2xl border p-5 shadow-sm ${statusTone}`}>
                     <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -289,11 +458,22 @@ export default function Index({ info }: Props) {
                                 Panduan Update
                             </CardTitle>
                             <CardDescription>
-                                Jalankan langkah berikut di folder aplikasi pada server. Salin perintah dengan tombol
-                                yang tersedia.
+                                Klik <span className="font-medium text-foreground">Update Sekarang</span> untuk
+                                menjalankan semua langkah ini otomatis. Panduan manual di bawah tersedia sebagai
+                                cadangan.
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
+                            {!bisa_update && (
+                                <div className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+                                    <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+                                    <span>
+                                        Pembaruan otomatis hanya dapat dijalankan oleh administrator. Hubungi
+                                        administrator apabila aplikasi perlu diperbarui.
+                                    </span>
+                                </div>
+                            )}
+
                             <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs leading-relaxed text-muted-foreground">
                                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
                                 <span>

@@ -193,6 +193,8 @@ fn app_routes(route: &mut Router) {
 
     // Pembaruan aplikasi
     route.get("/pembaruan", pembaruan::index);
+    route.post("/pembaruan/jalankan", pembaruan::jalankan);
+    route.get("/pembaruan/status", pembaruan::status);
 
     // Auth
     route.post("/logout", auth::logout);

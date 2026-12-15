@@ -26,7 +26,8 @@ async fn the_update_page_detects_a_newer_release(app: Application) -> laravel::R
         .equals("info.versi_sekarang", env!("CARGO_PKG_VERSION"))
         .equals("info.versi_terbaru", "v9.9.9")
         .equals("info.sumber", "Rilis GitHub")
-        .equals("info.nama_rilis", "Rilis Uji");
+        .equals("info.nama_rilis", "Rilis Uji")
+        .equals("bisa_update", false);
 
     Ok(())
 }
@@ -62,6 +63,27 @@ async fn the_update_page_survives_a_github_connection_failure(app: Application) 
         .assert_inertia()
         .component("Pembaruan/Index")
         .equals("info.ada_pembaruan", false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn regular_users_cannot_start_an_update(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.post("/pembaruan/jalankan")
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_update_status_endpoint_returns_json(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.get("/pembaruan/status").acting_as(&user).await.assert_status(200);
 
     Ok(())
 }

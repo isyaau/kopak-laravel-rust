@@ -1,0 +1,1244 @@
+@import 'tailwindcss';
+
+@source '../js';
+
+@source not '../../src';
+@source not '../../storage';
+@source not '../../target';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+    --background: oklch(0.968 0.002 260);
+    --foreground: oklch(0.205 0.006 260);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.205 0.006 260);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.205 0.006 260);
+    --primary: oklch(0.55 0.22 27);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.955 0.002 260);
+    --secondary-foreground: oklch(0.28 0.006 260);
+    --muted: oklch(0.955 0.002 260);
+    --muted-foreground: oklch(0.48 0.008 260);
+    --accent: oklch(0.955 0.004 260);
+    --accent-foreground: oklch(0.205 0.006 260);
+    --destructive: oklch(0.55 0.22 27);
+    --destructive-foreground: oklch(0.99 0 0);
+    --success: oklch(0.58 0.15 155);
+    --warning: oklch(0.72 0.15 70);
+    --border: oklch(0.898 0.004 260);
+    --input: oklch(0.898 0.004 260);
+    --ring: oklch(0.55 0.22 27);
+    --radius: 0.75rem;
+    --sidebar: oklch(1 0 0);
+    --sidebar-foreground: oklch(0.24 0.006 260);
+    --sidebar-muted: oklch(0.5 0.008 260);
+    --sidebar-accent: oklch(0.965 0.003 260);
+    --sidebar-border: oklch(0.9 0.004 260);
+}
+
+.dark {
+    --background: oklch(0.145 0.004 260);
+    --foreground: oklch(0.96 0.002 260);
+    --card: oklch(0.185 0.004 260);
+    --card-foreground: oklch(0.96 0.002 260);
+    --popover: oklch(0.185 0.004 260);
+    --popover-foreground: oklch(0.96 0.002 260);
+    --primary: oklch(0.6 0.21 27);
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.24 0.005 260);
+    --secondary-foreground: oklch(0.95 0.002 260);
+    --muted: oklch(0.24 0.005 260);
+    --muted-foreground: oklch(0.68 0.006 260);
+    --accent: oklch(0.255 0.006 260);
+    --accent-foreground: oklch(0.96 0.002 260);
+    --destructive: oklch(0.62 0.2 27);
+    --destructive-foreground: oklch(0.99 0 0);
+    --success: oklch(0.66 0.15 155);
+    --warning: oklch(0.78 0.15 75);
+    --border: oklch(0.29 0.005 260);
+    --input: oklch(0.29 0.005 260);
+    --ring: oklch(0.6 0.21 27);
+    --sidebar: oklch(0.12 0.003 260);
+    --sidebar-foreground: oklch(0.94 0.002 260);
+    --sidebar-muted: oklch(0.62 0.006 260);
+    --sidebar-accent: oklch(0.21 0.006 260);
+    --sidebar-border: oklch(0.24 0.005 260);
+}
+
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-muted: var(--sidebar-muted);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-border: var(--sidebar-border);
+
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+
+    --font-sans:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+}
+
+@layer base {
+    * {
+        border-color: var(--border);
+    }
+
+    html {
+        font-size: 14px;
+        background-color: var(--background);
+    }
+
+    body {
+        background-color: var(--background);
+        color: var(--foreground);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    ::selection {
+        background-color: color-mix(in oklab, var(--primary) 22%, transparent);
+    }
+}
+
+/* Compact data tables so wide tables with many columns stay readable. */
+table th,
+table td {
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+}
+
+table thead th {
+    font-size: 0.6875rem;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+/* Wide tables scroll horizontally instead of squeezing or clipping columns. */
+table {
+    min-width: 100%;
+}
+
+/* The modal header already shows the form title, so hide the duplicate page heading. */
+.form-modal-body h1 {
+    display: none;
+}
+
+/* Smooth, less rigid motion across the app. */
+@keyframes overlay-show {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes dialog-show {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes page-show {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+[data-state='open'].dialog-overlay {
+    animation: overlay-show 180ms ease-out;
+}
+
+[data-state='open'].dialog-content {
+    animation: dialog-show 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.page-transition {
+    animation: page-show 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+tbody tr {
+    transition: background-color 150ms ease;
+}
+
+tbody tr:hover {
+    background-color: color-mix(in oklab, var(--muted) 55%, transparent);
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+/* Active fields get a smooth red border instead of a stiff focus ring. */
+input,
+select,
+textarea {
+    transition:
+        border-color 200ms ease,
+        background-color 200ms ease,
+        box-shadow 200ms ease;
+}
+
+input:focus,
+input:focus-visible,
+select:focus,
+select:focus-visible,
+textarea:focus,
+textarea:focus-visible {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* ===== Surat: cetak (PO & SJN) =====
+   Modal `.surat-modal` berisi `.surat-sheet` berisi `.surat-content`.
+   Saat window.print() dipanggil dari tombol di modal:
+   - header logo di-`fixed` ke atas, footer di-`fixed` ke bawah.
+   - `@page` memberi margin atas/bawah 20mm; `print-color-adjust: exact`
+     memastikan pita merah & abu-abu ikut tercetak.
+   - header & footer *di luar* konten: konten yang panjang akan
+     overflow di balik mereka (tidak menambah halaman kedua).
+*/
+.surat-sheet {
+    width: 210mm; /* A4 penuh; pratinjau modal = hasil cetak */
+    min-height: 297mm;
+    margin: 0 auto;
+    padding: 32mm 15mm; /* atas/bawah memberi ruang untuk header & footer */
+    background: #fff;
+    color: #111;
+    font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    font-size: 12px;
+    line-height: 1.5;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+    position: relative;
+}
+
+/* Varian tanpa header logo otomatis (surat menyusun header sendiri). */
+.surat-sheet--plain {
+    padding-top: 15mm;
+}
+
+/* Header: logo KOPINKA di pojok KANAN atas, menempel ke atas halaman. */
+.surat-header {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: flex-end;
+    padding: 8mm 15mm 0;
+}
+
+.surat-header img {
+    max-width: 120px;
+    max-height: 56px;
+    object-fit: contain;
+}
+
+.surat-title {
+    text-align: center;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+}
+
+.surat-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    margin-bottom: 10px;
+    font-size: 11px;
+}
+
+.surat-meta span {
+    color: #333;
+}
+
+.surat-meta strong {
+    color: #111;
+}
+
+.surat-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+}
+
+.surat-table th,
+.surat-table td {
+    border: 1px solid #444;
+    padding: 5px 7px;
+    text-align: left;
+}
+
+.surat-table thead th {
+    background: #f3f3f3;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 10px;
+}
+
+.surat-table .num {
+    text-align: right;
+}
+
+.surat-sign {
+    margin-top: 28px;
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    font-size: 11px;
+}
+
+.surat-sign .block {
+    flex: 1;
+    text-align: center;
+}
+
+.surat-sign .line {
+    border-top: 1px solid #111;
+    margin-top: 48px;
+    padding-top: 4px;
+}
+
+/* ===== Footer resmi surat KOPINKA =====
+   Fixed ke bawah halaman A4. Konten 4 baris teks + pita abu-abu
+   full-width + pita merah tua di kanan ~38% (ujung kiri miring 45°).
+   Agar pita ikut tercetak, pakai `print-color-adjust: exact`.
+*/
+.surat-footer {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 0 15mm 6mm;
+    z-index: 2;
+}
+
+.surat-footer-text {
+    position: relative;
+    z-index: 1;
+    font-size: 9pt;
+    line-height: 1.55;
+    color: #000;
+    padding-bottom: 14px; /* memberi ruang agar pita abu-abu menutupi latar baris ke-4 */
+}
+
+.surat-footer-text .l1 {
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.surat-footer-text .l2,
+.surat-footer-text .l3,
+.surat-footer-text .l4 {
+    white-space: nowrap;
+}
+
+/* Label rata kiri, lebar tetap agar semua kolom rata. */
+.surat-footer-text .lbl {
+    display: inline-block;
+    min-width: 52px;
+    font-weight: 500;
+}
+
+.surat-footer-text a {
+    color: #1a0dab;
+    text-decoration: underline;
+}
+
+/* Pita abu-abu muda: full-width, di posisi paling bawah footer. */
+.surat-footer-ribbon-gray {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 18px;
+    background: #bdbdbd;
+    z-index: 0;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+/* Pita merah tua: sisi kanan, ~38% lebar halaman, menumpuk di atas pita abu-abu.
+   Ujung kiri dipotong diagonal 45° (clip-path) mengarah ke kiri-bawah. */
+.surat-footer-ribbon-red {
+    position: absolute;
+    right: 0;
+    bottom: 18px; /* tepat di atas pita abu-abu */
+    width: 38%;
+    height: 22px;
+    background: #b30000;
+    z-index: 0;
+    clip-path: polygon(0 100%, 18px 0, 100% 0, 100% 100%, 0 100%);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+/* ===== Format Surat Jalan (SJN) =====
+   Sesuai instruksi format dokumen:
+   - Judul & identitas pengirim rata kiri (16pt / 9pt / 8pt, Arial).
+   - Metadata borderless dengan titik dua sejajar (9.5pt).
+   - Tabel border penuh dengan header biru muda #D9E8F5.
+   - Tanda tangan 2 kolom: Penerima (kiri) & Yang Menyerahkan (kanan).
+   Logo tidak digambar di sini karena sudah ada di kop surat (SuratHeader).
+*/
+.sjn-head {
+    font-family: Arial, Helvetica, sans-serif;
+    line-height: 1.3;
+    text-align: left;
+    margin-bottom: 14px;
+}
+
+.sjn-title {
+    font-size: 16pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.sjn-org {
+    font-size: 9pt;
+    font-weight: 700;
+}
+
+.sjn-address,
+.sjn-contact {
+    font-size: 8pt;
+}
+
+/* Metadata surat: tabel tanpa garis, titik dua sejajar vertikal. */
+.sjn-info {
+    display: grid;
+    grid-template-columns: 108px 10px minmax(0, 1fr);
+    gap: 1px 0;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.5;
+    text-align: left;
+    margin-bottom: 16px;
+}
+
+.sjn-info .lbl,
+.sjn-info .val {
+    font-weight: 400;
+}
+
+/* Tabel SJN: 6 kolom (35 + 13 + 12 + 10 + 22 + 8 = 100%). */
+.sjn-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+}
+
+.sjn-table th,
+.sjn-table td {
+    border: 1px solid #111;
+    padding: 5px 7px;
+    vertical-align: middle;
+}
+
+.sjn-table thead th {
+    background: #d9e8f5;
+    font-weight: 700;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.sjn-table thead {
+    display: table-header-group;
+}
+
+.sjn-table .left {
+    text-align: left;
+}
+
+.sjn-table .center {
+    text-align: center;
+}
+
+.sjn-table .col-nama {
+    width: 35%;
+}
+.sjn-table .col-qty-permintaan {
+    width: 13%;
+}
+.sjn-table .col-qty-kirim {
+    width: 12%;
+}
+.sjn-table .col-satuan {
+    width: 10%;
+}
+.sjn-table .col-ket {
+    width: 22%;
+}
+.sjn-table .col-check {
+    width: 8%;
+}
+
+/* Tanda tangan: 2 kolom sejajar, masing-masing rata tengah. */
+.sjn-sign {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10pt;
+}
+
+.sjn-sign-line {
+    text-align: center;
+}
+
+.sjn-sign-line .place-date {
+    height: 1.4em;
+    line-height: 1.4;
+}
+
+.sjn-sign-line .label {
+    margin-top: 2px;
+}
+
+.sjn-sign-line .dots {
+    margin-top: 64px; /* ±4–5 baris kosong untuk tanda tangan */
+    letter-spacing: 0.02em;
+}
+
+/* ===== Format Purchase Order (PO) =====
+   Mengikuti instruksi format dokumen PO:
+   - Judul rata tengah (16pt) + sub-judul organisasi (8.5pt abu-abu).
+   - Metadata tanpa garis (No. PO / Pekerjaan / Tanggal).
+   - Dua kotak informasi (Vendor & Alamat Pengiriman) sejajar.
+   - Tabel rincian border penuh, header biru muda #D9E8F5, baris Sub Total.
+   - Syarat & ketentuan bernomor + 2 blok tanda tangan.
+   Kop logo & footer resmi tetap berasal dari PrintModal (sama seperti SJN). */
+.po-head {
+    font-family: Arial, Helvetica, sans-serif;
+    text-align: center;
+    line-height: 1.3;
+    margin-bottom: 10px;
+}
+
+.po-title {
+    font-size: 16pt;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.po-org {
+    font-size: 8.5pt;
+    letter-spacing: 0.03em;
+    color: #555;
+    text-transform: uppercase;
+}
+
+.po-info {
+    display: grid;
+    grid-template-columns: 90px 10px minmax(0, 1fr);
+    gap: 1px 0;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.5;
+    text-align: left;
+    margin-bottom: 12px;
+}
+
+.po-boxes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.po-box {
+    border: 1px solid #111;
+}
+
+.po-box-title {
+    background: #d9d9d9;
+    font-weight: 700;
+    font-size: 9.5pt;
+    letter-spacing: 0.04em;
+    padding: 4px 8px;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.po-box-body {
+    padding: 6px 8px;
+    min-height: 54px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 8.5pt;
+    line-height: 1.45;
+}
+
+.po-box-name {
+    font-weight: 700;
+}
+
+.po-intro {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+    margin: 0 0 5px;
+}
+
+.po-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9pt;
+}
+
+.po-table th,
+.po-table td {
+    border: 1px solid #111;
+    padding: 4px 7px;
+    vertical-align: top;
+}
+
+.po-table thead th {
+    background: #d9e8f5;
+    font-weight: 700;
+    vertical-align: middle;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.po-table thead {
+    display: table-header-group;
+}
+
+.po-table .left {
+    text-align: left;
+}
+.po-table .center {
+    text-align: center;
+}
+.po-table .right {
+    text-align: right;
+}
+.po-table .col-no {
+    width: 5%;
+}
+.po-table .col-desc {
+    width: 41%;
+}
+.po-table .col-qty {
+    width: 9%;
+}
+.po-table .col-satuan {
+    width: 10%;
+}
+.po-table .col-harga {
+    width: 17%;
+}
+.po-table .col-total {
+    width: 18%;
+}
+
+.po-desc-name {
+    font-weight: 600;
+}
+
+.po-desc-code {
+    margin-top: 1px;
+    font-size: 8pt;
+    color: #333;
+}
+
+.po-subtotal-label,
+.po-subtotal-value {
+    font-weight: 700;
+}
+
+.po-syarat {
+    margin-top: 12px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.5;
+}
+
+.po-syarat-title {
+    font-weight: 700;
+    margin-bottom: 2px;
+}
+
+.po-syarat-list {
+    margin: 0;
+    padding-left: 0;
+    list-style: none;
+}
+
+.po-syarat-item {
+    display: flex;
+    gap: 6px;
+}
+
+.po-syarat-number {
+    flex: 0 0 auto;
+    min-width: 16px;
+}
+
+.po-sign {
+    margin-top: 22px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+    text-align: center;
+}
+
+.po-sign-block {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+}
+
+/* Tinggi header seragam agar garis tanda tangan kiri-kanan sejajar. */
+.po-sign-head {
+    min-height: 3em;
+    line-height: 1.4;
+}
+
+.po-sign-dash {
+    margin-top: 54px;
+    letter-spacing: 0.02em;
+}
+
+.po-sign-name {
+    margin-top: 2px;
+}
+
+.po-sign-name--bold {
+    font-weight: 700;
+}
+
+/* ===== Format Rekap Kasbon Pengadaan =====
+   Seragam dengan SJN/PO: judul 16pt tebal rata kiri, metadata tanpa garis,
+   tabel border penuh dengan header biru muda #D9E8F5, baris Grand Total
+   berlatar biru muda, dan blok tanda tangan di kanan bawah.
+   Kop logo & footer resmi tetap berasal dari PrintModal. */
+.kasbon-head {
+    font-family: Arial, Helvetica, sans-serif;
+    text-align: left;
+    margin-bottom: 10px;
+}
+
+.kasbon-title {
+    font-size: 16pt;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.kasbon-info {
+    display: grid;
+    grid-template-columns: 90px 10px minmax(0, 1fr);
+    gap: 1px 0;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.5;
+    text-align: left;
+    margin-bottom: 12px;
+}
+
+.kasbon-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9pt;
+}
+
+.kasbon-table th,
+.kasbon-table td {
+    border: 1px solid #111;
+    padding: 4px 7px;
+    vertical-align: top;
+}
+
+.kasbon-table thead th {
+    background: #d9e8f5;
+    font-weight: 700;
+    vertical-align: middle;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.kasbon-table thead {
+    display: table-header-group;
+}
+
+.kasbon-table .left {
+    text-align: left;
+}
+.kasbon-table .center {
+    text-align: center;
+}
+.kasbon-table .right {
+    text-align: right;
+}
+.kasbon-table .col-no {
+    width: 5%;
+}
+.kasbon-table .col-desc {
+    width: 41%;
+}
+.kasbon-table .col-qty {
+    width: 9%;
+}
+.kasbon-table .col-satuan {
+    width: 10%;
+}
+.kasbon-table .col-harga {
+    width: 17%;
+}
+.kasbon-table .col-total {
+    width: 18%;
+}
+
+.kasbon-desc-name {
+    font-weight: 600;
+}
+
+.kasbon-desc-code {
+    margin-top: 1px;
+    font-size: 8pt;
+    color: #333;
+}
+
+.kasbon-grand-label,
+.kasbon-grand-value {
+    background: #d9e8f5;
+    font-weight: 700;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.kasbon-sign {
+    margin-top: 26px;
+    display: flex;
+    justify-content: flex-end;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+}
+
+.kasbon-sign-block {
+    width: 40%;
+    text-align: center;
+}
+
+.kasbon-sign-space {
+    height: 64px;
+}
+
+.kasbon-sign-dots {
+    letter-spacing: 0.02em;
+}
+
+/* ===== Format Tagihan ATK PT INKA ===== */
+.tagihan-head {
+    font-family: Arial, Helvetica, sans-serif;
+    text-align: left;
+    margin-bottom: 12px;
+}
+
+.tagihan-title {
+    font-size: 16pt;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.tagihan-meta {
+    display: grid;
+    grid-template-columns: 104px 10px minmax(0, 1fr);
+    gap: 1px 0;
+    font-size: 9.5pt;
+    line-height: 1.5;
+}
+
+.tagihan-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9pt;
+}
+
+.tagihan-table th,
+.tagihan-table td {
+    border: 1px solid #111;
+    padding: 4px 7px;
+    vertical-align: top;
+}
+
+.tagihan-table thead th {
+    background: #d9e8f5;
+    font-weight: 700;
+    vertical-align: middle;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.tagihan-table thead {
+    display: table-header-group;
+}
+
+.tagihan-table .left {
+    text-align: left;
+}
+.tagihan-table .center {
+    text-align: center;
+}
+.tagihan-table .right {
+    text-align: right;
+}
+.tagihan-table .col-no {
+    width: 5%;
+}
+.tagihan-table .col-desc {
+    width: 41%;
+}
+.tagihan-table .col-qty {
+    width: 9%;
+}
+.tagihan-table .col-satuan {
+    width: 10%;
+}
+.tagihan-table .col-harga {
+    width: 17%;
+}
+.tagihan-table .col-total {
+    width: 18%;
+}
+
+.tagihan-desc-name {
+    font-weight: 600;
+}
+
+.tagihan-desc-code {
+    margin-top: 1px;
+    font-size: 8pt;
+    color: #333;
+}
+
+.tagihan-grand-label,
+.tagihan-grand-value {
+    background: #d9e8f5;
+    font-weight: 700;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.tagihan-sign {
+    margin-top: 28px;
+    display: flex;
+    justify-content: flex-end;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+}
+
+.tagihan-sign-block {
+    width: 40%;
+    text-align: center;
+    line-height: 1.5;
+}
+
+.tagihan-sign-space {
+    height: 72px;
+}
+
+/* ===== Format BAKP (Berita Acara Kemajuan Pekerjaan) ===== */
+.bakp-head {
+    font-family: Arial, Helvetica, sans-serif;
+    text-align: center;
+    line-height: 1.35;
+    margin-bottom: 10px;
+}
+
+.bakp-title {
+    font-size: 13.5pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.bakp-subtitle {
+    font-size: 13pt;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+}
+
+.bakp-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3%;
+    margin-bottom: 12px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9pt;
+}
+
+.bakp-box {
+    border: 1px solid #000;
+    padding: 6px 10px;
+}
+
+.bakp-row {
+    display: grid;
+    grid-template-columns: 96px 8px minmax(0, 1fr);
+    line-height: 1.5;
+}
+
+.bakp-row .val {
+    word-break: break-word;
+}
+
+.bakp-intro {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5pt;
+    margin: 0 0 5px;
+}
+
+.bakp-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9pt;
+}
+
+.bakp-table th,
+.bakp-table td {
+    border: 1px solid #000;
+    padding: 6px 8px;
+    vertical-align: top;
+}
+
+.bakp-table th {
+    background: #ebebeb;
+    text-align: center;
+    font-weight: 700;
+    vertical-align: middle;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.bakp-table td.left {
+    text-align: left;
+    height: 200px;
+}
+
+.bakp-item {
+    display: flex;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.bakp-item-no {
+    flex: 0 0 auto;
+}
+
+.bakp-gap {
+    height: 1.5em;
+}
+
+.bakp-grand {
+    font-weight: 700;
+}
+
+.bakp-sign {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    margin-top: 16px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9pt;
+}
+
+.bakp-sign td {
+    border: 1px solid #000;
+    height: 110px;
+    text-align: center;
+    vertical-align: top;
+    padding: 8px 6px;
+}
+
+.bakp-sign-space {
+    height: 38px;
+}
+
+.bakp-sign-name {
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.bakp-sign-role {
+    margin-top: 2px;
+}
+
+/* Cetak massal: beberapa kertas ditumpuk dengan jarak saat pratinjau layar. */
+.surat-bulk-sheets {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.surat-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+/* Saat print: hanya kertas surat yang tercetak.
+   Shell aplikasi, judul modal, tombol, dan overlay disembunyikan.
+   Kertas memakai ukuran A4 penuh dengan @page margin 0 supaya
+   header/footer menempel ke tepi kertas persis seperti pratinjau. */
+@media print {
+    body > :not(.surat-modal):not(:has(.surat-modal)) {
+        display: none !important;
+    }
+
+    .surat-modal > :not(.form-modal-body),
+    .form-modal-body > :not(.surat-sheet):not(.surat-bulk-sheets) {
+        display: none !important;
+    }
+
+    .surat-modal {
+        position: static !important;
+        inset: auto !important;
+        top: auto !important;
+        left: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        display: block !important;
+        width: 210mm !important;
+        max-width: 210mm !important;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        border-radius: 0 !important;
+        background: #fff !important;
+        box-shadow: none !important;
+        /* Tailwind v4 memakai properti `translate`/`scale` (bukan `transform`).
+           Lightning CSS menggabungkan `translate:none` ke `transform` saat build,
+           sehingga reset lewat variabel di bawah ini yang paling andal. */
+        --tw-translate-x: 0 !important;
+        --tw-translate-y: 0 !important;
+        --tw-scale-x: 1 !important;
+        --tw-scale-y: 1 !important;
+        --tw-scale-z: 1 !important;
+        transform: none !important;
+        animation: none !important;
+    }
+
+    /* Overlay Radix tetap fixed dan bisa menutupi halaman saat dicetak. */
+    .dialog-overlay {
+        display: none !important;
+    }
+
+    .form-modal-body {
+        max-height: none !important;
+        overflow: visible !important;
+        padding: 0 !important;
+        background: #fff !important;
+    }
+
+    .surat-sheet {
+        width: 210mm;
+        box-shadow: none;
+        margin: 0;
+        /* 296mm (bukan 297mm) agar pembulatan browser tidak menambah halaman kosong. */
+        min-height: 296mm;
+    }
+
+    /* Cetak massal: tiap surat mulai di halaman baru, tanpa jarak layar. */
+    .surat-bulk-sheets {
+        display: block !important;
+        gap: 0 !important;
+    }
+
+    .surat-bulk-sheets .surat-sheet + .surat-sheet {
+        break-before: page;
+        page-break-before: always;
+    }
+
+    @page {
+        size: A4 portrait;
+        margin: 0;
+    }
+
+    html,
+    body {
+        background: #fff !important;
+        width: 210mm;
+        margin: 0 !important;
+        padding: 0 !important;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+}

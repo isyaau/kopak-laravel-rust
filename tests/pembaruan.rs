@@ -1,0 +1,67 @@
+use app::models::User;
+use laravel::http::client;
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+#[laravel::test]
+async fn the_update_page_detects_a_newer_release(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let _http = client::fake().with(
+        "api.github.com/repos/isyaau/kopak-laravel-rust/releases/latest",
+        json!({
+            "tag_name": "v9.9.9",
+            "name": "Rilis Uji",
+            "body": "Perbaikan dan peningkatan.",
+            "html_url": "https://github.com/isyaau/kopak-laravel-rust/releases/tag/v9.9.9",
+            "published_at": "2026-12-01T08:00:00Z",
+        }),
+    );
+
+    app.get("/pembaruan")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Pembaruan/Index")
+        .equals("info.ada_pembaruan", true)
+        .equals("info.versi_sekarang", env!("CARGO_PKG_VERSION"))
+        .equals("info.versi_terbaru", "v9.9.9")
+        .equals("info.sumber", "Rilis GitHub")
+        .equals("info.nama_rilis", "Rilis Uji");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_update_page_reports_when_the_app_is_up_to_date(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let versi = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let _http = client::fake().with(
+        "api.github.com/repos/isyaau/kopak-laravel-rust/releases/latest",
+        json!({ "tag_name": versi }),
+    );
+
+    app.get("/pembaruan")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Pembaruan/Index")
+        .equals("info.ada_pembaruan", false)
+        .equals("info.versi_terbaru", versi);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_update_page_survives_a_github_connection_failure(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let _http = client::fake().with("*", client::failed_connection());
+
+    app.get("/pembaruan")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Pembaruan/Index")
+        .equals("info.ada_pembaruan", false);
+
+    Ok(())
+}

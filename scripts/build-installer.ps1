@@ -2,7 +2,9 @@ param(
     [string]$PostgresSource = '',
     [string]$Version = '',
     [switch]$SkipFrontend,
-    [switch]$SkipPgsql
+    [switch]$SkipPgsql,
+    [switch]$Publish,
+    [string]$ReleaseNotes = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -160,3 +162,44 @@ if (-not (Test-Path -LiteralPath $hasil)) { Gagal 'Berkas installer tidak terben
 
 $ukuran = [math]::Round((Get-Item -LiteralPath $hasil).Length / 1MB, 1)
 Catat ("Selesai: {0} ({1} MB)" -f $hasil, $ukuran)
+
+if (-not $Publish) {
+    Catat 'Installer belum diunggah. Jalankan ulang dengan -Publish untuk membuat rilis GitHub.'
+    return
+}
+
+$gh = Get-Command gh -ErrorAction SilentlyContinue
+
+if (-not $gh) {
+    Gagal 'GitHub CLI (gh) tidak ditemukan. Pasang gh lalu jalankan "gh auth login", atau unggah installer secara manual ke GitHub Releases.'
+}
+
+$tag = "v$Version"
+$judul = "KOPINKA $Version"
+
+if (-not $ReleaseNotes) {
+    $ReleaseNotes = "Pembaruan KOPINKA versi $Version."
+}
+
+Catat ("Membuat rilis {0} di GitHub..." -f $tag)
+& gh release view $tag *> $null
+
+if ($LASTEXITCODE -eq 0) {
+    Catat ("Rilis {0} sudah ada; mengganti aset installer dan catatan rilis..." -f $tag)
+    & gh release upload $tag $hasil --clobber
+
+    if ($LASTEXITCODE -ne 0) { Gagal 'Gagal mengunggah installer ke rilis GitHub.' }
+
+    & gh release edit $tag --title $judul --notes $ReleaseNotes
+
+    if ($LASTEXITCODE -ne 0) { Gagal 'Gagal memperbarui catatan rilis GitHub.' }
+
+    Catat ("Peringatan: versi {0} sudah pernah dirilis. Aplikasi terpasang hanya mendeteksi pembaruan bila nomor versi dinaikkan pada Cargo.toml." -f $Version)
+}
+else {
+    & gh release create $tag $hasil --title $judul --notes $ReleaseNotes
+
+    if ($LASTEXITCODE -ne 0) { Gagal 'Gagal membuat rilis GitHub.' }
+}
+
+Catat ("Rilis {0} siap: {1}" -f $tag, ($hasil))

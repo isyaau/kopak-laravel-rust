@@ -13,6 +13,13 @@ $env:GIT_TERMINAL_PROMPT = '0'
 $env:GCM_INTERACTIVE = 'never'
 
 try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+}
+catch {
+    # Windows lama tanpa TLS 1.2 tetap dicoba dengan pengaturan bawaan.
+}
+
+try {
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
     $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 }
@@ -31,6 +38,12 @@ $script:ServerStopped = $false
 $script:Restarted = $false
 $script:Terpasang = Test-Path -LiteralPath (Join-Path $ProjectDir 'KOPINKA-Service.exe')
 $script:NamaLayanan = 'KOPINKA'
+$script:RepoApi = if ($env:KOPINKA_UPDATE_API) {
+    $env:KOPINKA_UPDATE_API.TrimEnd('/')
+}
+else {
+    'https://api.github.com/repos/isyaau/kopak-laravel-rust'
+}
 
 function Simpan-Status {
     $data = [ordered]@{
@@ -238,6 +251,137 @@ function Pulihkan-Database([string]$berkas) {
     Catat 'Database berhasil dipulihkan dari berkas cadangan.'
 }
 
+function Token-GitHub {
+    $token = $env:GITHUB_TOKEN
+
+    if (-not $token) { $token = Baca-Env 'GITHUB_TOKEN' }
+    if (-not $token) { $token = $env:KOPINKA_GITHUB_TOKEN }
+
+    return $token
+}
+
+function Ambil-Rilis {
+    $headers = @{
+        'User-Agent' = 'koperasi-kopinka-updater'
+        'Accept'     = 'application/vnd.github+json'
+    }
+    $token = Token-GitHub
+
+    if ($token) {
+        $headers['Authorization'] = 'Bearer ' + $token
+    }
+
+    Catat ("Memeriksa rilis terbaru di {0}..." -f $script:RepoApi)
+
+    try {
+        $rilis = Invoke-RestMethod -Uri ($script:RepoApi + '/releases/latest') -Headers $headers -UseBasicParsing -TimeoutSec 60
+    }
+    catch {
+        if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
+            throw 'Repositori belum memiliki rilis GitHub. Buat rilis yang menyertakan installer KOPINKA-Setup-*.exe.'
+        }
+
+        throw ("Tidak dapat memeriksa rilis terbaru: {0}" -f $_.Exception.Message)
+    }
+
+    if (-not $rilis.tag_name) {
+        throw 'Data rilis terbaru dari GitHub tidak lengkap (tag_name kosong).'
+    }
+
+    return $rilis
+}
+
+function Unduh-Installer($rilis) {
+    $aset = @($rilis.assets) |
+        Where-Object { $_.name -like 'KOPINKA-Setup-*.exe' } |
+        Select-Object -First 1
+
+    if (-not $aset) {
+        throw ("Rilis {0} belum menyertakan installer KOPINKA-Setup-*.exe." -f $rilis.tag_name)
+    }
+
+    $folder = Join-Path $env:TEMP 'KOPINKA-Update'
+    New-Item -ItemType Directory -Force -Path $folder | Out-Null
+    $berkas = Join-Path $folder ([string]$aset.name)
+    $ukuranMb = [math]::Round(([double]$aset.size) / 1MB, 1)
+
+    Catat ("Mengunduh {0} ({1} MB)..." -f $aset.name, $ukuranMb)
+
+    $token = Token-GitHub
+
+    try {
+        if ($token) {
+            # Repositori privat: unduhan aset harus lewat API dengan token.
+            Invoke-WebRequest -Uri $aset.url -UseBasicParsing -OutFile $berkas -TimeoutSec 1800 -Headers @{
+                'User-Agent'    = 'koperasi-kopinka-updater'
+                'Accept'        = 'application/octet-stream'
+                'Authorization' = 'Bearer ' + $token
+            }
+        }
+        else {
+            Invoke-WebRequest -Uri $aset.browser_download_url -UseBasicParsing -OutFile $berkas -TimeoutSec 1800
+        }
+    }
+    catch {
+        throw ("Gagal mengunduh installer: {0}" -f $_.Exception.Message)
+    }
+
+    if (-not (Test-Path -LiteralPath $berkas)) {
+        throw 'Berkas installer tidak terbentuk setelah diunduh.'
+    }
+
+    $ukuran = (Get-Item -LiteralPath $berkas).Length
+
+    if ($ukuran -lt 1MB) {
+        throw ("Berkas installer terlalu kecil ({0} byte); unduhan mungkin gagal." -f $ukuran)
+    }
+
+    if ($aset.size -and $ukuran -ne [int64]$aset.size) {
+        throw ("Ukuran installer tidak sesuai data rilis ({0} vs {1} byte)." -f $ukuran, $aset.size)
+    }
+
+    Catat ("Installer siap: {0}" -f $berkas)
+
+    return $berkas
+}
+
+function Pasang-Installer([string]$berkas) {
+    $folder = Split-Path -Parent $berkas
+    $log = Join-Path $folder ("installer-{0}.log" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+
+    Catat 'Menjalankan installer KOPINKA...'
+
+    $proses = Start-Process -FilePath $berkas -Wait -PassThru -ArgumentList @(
+        '/VERYSILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+        '/FORCECLOSEAPPLICATIONS',
+        ('/LOG=' + $log)
+    )
+
+    Catat ("Installer selesai dengan kode {0}. Log: {1}" -f $proses.ExitCode, $log)
+
+    if ($proses.ExitCode -ne 0) {
+        throw ("Installer gagal dengan kode {0}. Lihat log: {1}" -f $proses.ExitCode, $log)
+    }
+}
+
+function Pastikan-Layanan {
+    foreach ($nama in @('KOPINKA-PostgreSQL', $script:NamaLayanan)) {
+        $layanan = Get-Service -Name $nama -ErrorAction SilentlyContinue
+
+        if (-not $layanan -or $layanan.Status -eq 'Running') { continue }
+
+        try {
+            Start-Service -Name $nama
+            Catat ("Layanan {0} dijalankan kembali." -f $nama)
+        }
+        catch {
+            Catat ("Layanan {0} belum dapat dijalankan: {1}" -f $nama, $_.Exception.Message)
+        }
+    }
+}
+
 function Hentikan-Server {
     $script:ServerStopped = $true
 
@@ -312,10 +456,6 @@ try {
     Set-Location -LiteralPath $ProjectDir
     Simpan-Status
 
-    if ($script:Terpasang -and -not $RestorePath) {
-        throw 'Pembaruan kode tidak tersedia pada instalasi layanan. Unduh dan jalankan installer KOPINKA versi terbaru.'
-    }
-
     $dikelolaNodemon = Dikelola-Nodemon
 
     if ($dikelolaNodemon) {
@@ -344,6 +484,33 @@ try {
         $script:Progress = 100
         $script:FinishedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
         Catat 'Pemulihan database berhasil. Aplikasi kembali berjalan dengan data dari cadangan.'
+    }
+    elseif ($script:Terpasang) {
+        Langkah 'Mencadangkan database' 6
+        Cadangkan-Database 'sebelum-update' | Out-Null
+
+        Langkah 'Memeriksa rilis terbaru' 18
+        $rilis = Ambil-Rilis
+
+        Langkah ('Mengunduh installer {0}' -f $rilis.tag_name) 32
+        $berkasInstaller = Unduh-Installer $rilis
+
+        Langkah 'Memasang pembaruan' 58
+        Pasang-Installer $berkasInstaller
+
+        Langkah 'Menunggu layanan KOPINKA menyala kembali' 85
+
+        if (-not (Tunggu-Server)) {
+            throw 'Layanan KOPINKA tidak merespons setelah pembaruan dipasang. Periksa log instalasi di C:\ProgramData\KOPINKA\install.log.'
+        }
+
+        Remove-Item -LiteralPath $berkasInstaller -Force -ErrorAction SilentlyContinue
+
+        $script:State = 'success'
+        $script:Step = 'Pembaruan selesai'
+        $script:Progress = 100
+        $script:FinishedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        Catat ("Pembaruan ke {0} berhasil dipasang. Aplikasi sudah memakai versi terbaru." -f $rilis.tag_name)
     }
     else {
         Langkah 'Mencadangkan database' 6
@@ -413,6 +580,10 @@ catch {
     if ($script:ServerStopped) {
         try { Mulai-Server }
         catch { Catat ("Server tidak dapat dijalankan ulang: {0}" -f $_.Exception.Message) }
+    }
+    elseif ($script:Terpasang -and -not $RestorePath) {
+        # Installer mungkin berhenti di tengah jalan dan mematikan layanan.
+        Pastikan-Layanan
     }
 }
 finally {

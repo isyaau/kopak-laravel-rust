@@ -47,6 +47,8 @@ interface UpdateInfo {
     repository: string;
     diperiksa_pada: string;
     error: string | null;
+    installer_tersedia: boolean | null;
+    installer_nama: string | null;
     commits: CommitInfo[];
 }
 
@@ -106,6 +108,29 @@ const langkahUpdate = [
         title: 'Mulai ulang aplikasi',
         description: 'Hentikan server yang lama, lalu jalankan kembali layanan aplikasi.',
         command: 'laravel serve',
+    },
+];
+
+const langkahInstaller = [
+    {
+        title: 'Cadangkan database',
+        description: 'Cadangan database dibuat otomatis sebelum installer dijalankan.',
+        command: null,
+    },
+    {
+        title: 'Unduh installer resmi',
+        description: 'Installer versi terbaru diambil langsung dari rilis GitHub.',
+        command: null,
+    },
+    {
+        title: 'Pasang pembaruan',
+        description: 'Installer berjalan tanpa dialog dan mempertahankan database, .env, dan cadangan.',
+        command: null,
+    },
+    {
+        title: 'Layanan menyala kembali',
+        description: 'Layanan KOPINKA dan PostgreSQL dijalankan ulang, lalu aplikasi siap dipakai.',
+        command: null,
     },
 ];
 
@@ -217,6 +242,8 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
     };
 
     const status = info.error ? 'error' : info.ada_pembaruan ? 'update' : info.versi_terbaru ? 'latest' : 'empty';
+    const installerTersedia = info.installer_tersedia !== false;
+    const langkahAktif = terpasang ? langkahInstaller : langkahUpdate;
     const statusTone =
         status === 'update'
             ? 'border-warning/50 bg-warning/5'
@@ -236,15 +263,36 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                         <h1 className="text-2xl font-semibold tracking-tight">Pembaruan Aplikasi</h1>
                         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
                             {terpasang
-                                ? 'Versi terpasang diperbarui dengan menjalankan installer KOPINKA terbaru. Catatan rilis tetap dapat diperiksa di halaman ini.'
+                                ? 'Periksa rilis terbaru, lalu unduh dan pasang pembaruan otomatis. Server akan berhenti sebentar saat installer berjalan.'
                                 : 'Periksa versi terbaru dari repositori GitHub, lalu perbarui aplikasi dengan satu klik. Catatan rilis dan panduan manual tetap tersedia sebagai cadangan.'}
                         </p>
+                        {terpasang && (
+                            <p className="mt-2 max-w-2xl text-xs leading-relaxed text-muted-foreground">
+                                Installer resmi diunduh dari GitHub Releases dan dijalankan otomatis. Cadangan database
+                                dibuat terlebih dahulu sebelum pemasangan.
+                            </p>
+                        )}
+                        {terpasang && info.ada_pembaruan && !installerTersedia && (
+                            <p className="mt-2 flex max-w-2xl items-start gap-1.5 text-xs leading-relaxed text-warning">
+                                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                                Rilis {info.versi_terbaru ?? 'terbaru'} belum menyertakan installer KOPINKA-Setup.
+                                Unggah installer ke aset rilis GitHub agar pembaruan satu klik dapat dijalankan.
+                            </p>
+                        )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        {bisa_update && !terpasang && (
-                            <Button size="sm" onClick={mulaiUpdate} disabled={sedangBerjalan}>
+                        {bisa_update && (
+                            <Button
+                                size="sm"
+                                onClick={mulaiUpdate}
+                                disabled={sedangBerjalan || (terpasang && !installerTersedia)}
+                            >
                                 {sedangBerjalan ? <Loader2 className="animate-spin" /> : <Play />}
-                                {sedangBerjalan ? 'Sedang Memperbarui...' : 'Update Sekarang'}
+                                {sedangBerjalan
+                                    ? 'Sedang Memperbarui...'
+                                    : terpasang
+                                      ? 'Unduh & Pasang Update'
+                                      : 'Update Sekarang'}
                             </Button>
                         )}
                         <Button
@@ -325,7 +373,7 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                                     Muat Ulang Halaman
                                 </Button>
                             )}
-                            {proses.state === 'failed' && bisa_update && !terpasang && (
+                            {proses.state === 'failed' && bisa_update && (
                                 <Button size="sm" onClick={mulaiUpdate}>
                                     <Play />
                                     Coba Lagi
@@ -370,7 +418,8 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
 
                         {proses.state === 'running' && (
                             <p className="mt-3 text-xs text-muted-foreground">
-                                Jangan tutup halaman ini. Server akan restart otomatis setelah proses build selesai.
+                                Jangan tutup halaman ini. Server akan restart otomatis{' '}
+                                {terpasang ? 'setelah installer selesai dipasang.' : 'setelah proses build selesai.'}
                             </p>
                         )}
                     </div>
@@ -425,10 +474,14 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                                     {status === 'error'
                                         ? info.error
                                         : status === 'update'
-                                          ? 'Versi baru sudah tersedia. Klik Update Sekarang untuk memasangnya secara otomatis.'
+                                          ? terpasang
+                                              ? 'Versi baru sudah tersedia. Klik Unduh & Pasang Update untuk memasangnya otomatis.'
+                                              : 'Versi baru sudah tersedia. Klik Update Sekarang untuk memasangnya secara otomatis.'
                                           : status === 'latest'
                                             ? 'Tidak ada versi baru yang perlu dipasang saat ini.'
-                                            : 'Repositori belum memiliki rilis atau tag yang bisa dibandingkan. Pembaruan satu klik tetap bisa dijalankan. Jika repositori bersifat privat, atur GITHUB_TOKEN pada server agar versi terbaru dapat diperiksa otomatis.'}
+                                            : terpasang
+                                              ? 'Repositori belum memiliki rilis GitHub yang bisa dibandingkan. Pembaruan otomatis memerlukan rilis yang menyertakan installer KOPINKA-Setup.'
+                                              : 'Repositori belum memiliki rilis atau tag yang bisa dibandingkan. Pembaruan satu klik tetap bisa dijalankan. Jika repositori bersifat privat, atur GITHUB_TOKEN pada server agar versi terbaru dapat diperiksa otomatis.'}
                                 </p>
                             </div>
                         </div>
@@ -619,9 +672,20 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                                 Panduan Update
                             </CardTitle>
                             <CardDescription>
-                                Klik <span className="font-medium text-foreground">Update Sekarang</span> untuk
-                                menjalankan semua langkah ini otomatis. Panduan manual di bawah tersedia sebagai
-                                cadangan.
+                                {terpasang ? (
+                                    <>
+                                        Klik{' '}
+                                        <span className="font-medium text-foreground">Unduh &amp; Pasang Update</span>{' '}
+                                        untuk menjalankan semua langkah ini otomatis. Langkah di bawah menggambarkan
+                                        proses yang berjalan di server.
+                                    </>
+                                ) : (
+                                    <>
+                                        Klik <span className="font-medium text-foreground">Update Sekarang</span> untuk
+                                        menjalankan semua langkah ini otomatis. Panduan manual di bawah tersedia sebagai
+                                        cadangan.
+                                    </>
+                                )}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
@@ -644,7 +708,7 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                             </div>
 
                             <ol className="space-y-3">
-                                {langkahUpdate.map((langkah, index) => (
+                                {langkahAktif.map((langkah, index) => (
                                     <li key={langkah.title} className="flex gap-3">
                                         <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
                                             {index + 1}

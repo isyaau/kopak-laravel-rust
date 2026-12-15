@@ -54,6 +54,49 @@ async fn the_update_page_reports_when_the_app_is_up_to_date(app: Application) ->
 }
 
 #[laravel::test]
+async fn the_update_page_reports_when_the_release_has_an_installer(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let _http = client::fake().with(
+        "api.github.com/repos/isyaau/kopak-laravel-rust/releases/latest",
+        json!({
+            "tag_name": "v9.9.9",
+            "assets": [
+                { "name": "catatan.txt", "size": 128 },
+                { "name": "KOPINKA-Setup-9.9.9.exe", "size": 95_000_000 },
+            ],
+        }),
+    );
+
+    app.get("/pembaruan")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Pembaruan/Index")
+        .equals("info.installer_tersedia", true)
+        .equals("info.installer_nama", "KOPINKA-Setup-9.9.9.exe");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_update_page_reports_when_the_release_has_no_installer(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let _http = client::fake().with(
+        "api.github.com/repos/isyaau/kopak-laravel-rust/releases/latest",
+        json!({ "tag_name": "v9.9.9", "assets": [] }),
+    );
+
+    app.get("/pembaruan")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Pembaruan/Index")
+        .equals("info.installer_tersedia", false);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_update_page_survives_a_github_connection_failure(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let _http = client::fake().with("*", client::failed_connection());

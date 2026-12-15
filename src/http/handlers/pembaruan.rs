@@ -13,6 +13,14 @@ const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const API: &str = "https://api.github.com/repos/isyaau/kopak-laravel-rust";
 const ADMIN_BAWAAN: &str = "admin@kopin.id";
 
+fn api_github() -> String {
+    std::env::var("KOPINKA_UPDATE_API")
+        .ok()
+        .map(|nilai| nilai.trim().trim_end_matches('/').to_string())
+        .filter(|nilai| !nilai.is_empty())
+        .unwrap_or_else(|| API.to_string())
+}
+
 #[derive(serde::Serialize)]
 pub struct CommitInfo {
     pub sha: String,
@@ -60,6 +68,8 @@ pub struct UpdateInfo {
     pub repository: String,
     pub diperiksa_pada: String,
     pub error: Option<String>,
+    pub installer_tersedia: Option<bool>,
+    pub installer_nama: Option<String>,
     pub commits: Vec<CommitInfo>,
 }
 
@@ -178,8 +188,12 @@ async fn periksa_pembaruan() -> UpdateInfo {
     let mut tanggal_rilis = None;
     let mut sumber = "Tidak tersedia".to_string();
     let mut error = None;
+    let mut installer_tersedia = None;
+    let mut installer_nama = None;
 
-    match get_json(&format!("{API}/releases/latest")).await {
+    let api = api_github();
+
+    match get_json(&format!("{api}/releases/latest")).await {
         Ok(Some(release)) => {
             versi_terbaru = teks(&release, "tag_name");
             nama_rilis = teks(&release, "name");
@@ -187,8 +201,15 @@ async fn periksa_pembaruan() -> UpdateInfo {
             url_rilis = teks(&release, "html_url");
             tanggal_rilis = tanggal_saja(&release, "published_at");
             sumber = "Rilis GitHub".to_string();
+            installer_nama = release.get("assets").and_then(Value::as_array).and_then(|assets| {
+                assets
+                    .iter()
+                    .filter_map(|asset| teks(asset, "name"))
+                    .find(|nama| nama.starts_with("KOPINKA-Setup-") && nama.ends_with(".exe"))
+            });
+            installer_tersedia = Some(installer_nama.is_some());
         }
-        Ok(None) => match get_json(&format!("{API}/tags")).await {
+        Ok(None) => match get_json(&format!("{api}/tags")).await {
             Ok(Some(tags)) => {
                 versi_terbaru = tags
                     .as_array()
@@ -205,7 +226,7 @@ async fn periksa_pembaruan() -> UpdateInfo {
         Err(pesan) => error = Some(pesan),
     }
 
-    let commits = match get_json(&format!("{API}/commits?per_page=5")).await {
+    let commits = match get_json(&format!("{api}/commits?per_page=5")).await {
         Ok(Some(value)) => parse_commits(&value),
         _ => Vec::new(),
     };
@@ -226,6 +247,8 @@ async fn periksa_pembaruan() -> UpdateInfo {
         repository: REPOSITORY.to_string(),
         diperiksa_pada: laravel::now().format("%Y-%m-%d %H:%M"),
         error,
+        installer_tersedia,
+        installer_nama,
         commits,
     }
 }
@@ -351,9 +374,29 @@ if ($hasil.ReturnValue -ne 0) { exit 1 }
     Ok(command.status()?.success())
 }
 
+fn skrip_update(root: &std::path::Path) -> std::io::Result<PathBuf> {
+    let sumber = root.join("scripts").join("pembaruan.ps1");
+
+    // Installer mengganti scripts\pembaruan.ps1 saat berjalan. PowerShell membaca
+    // berkas skrip secara bertahap, jadi salinan sementara mencegah skrip rusak.
+    if !root.join("KOPINKA-Service.exe").exists() {
+        return Ok(sumber);
+    }
+
+    let folder = std::env::temp_dir().join("KOPINKA-Update");
+
+    std::fs::create_dir_all(&folder)?;
+
+    let tujuan = folder.join("pembaruan.ps1");
+
+    std::fs::copy(&sumber, &tujuan)?;
+
+    Ok(tujuan)
+}
+
 pub(crate) fn jalankan_skrip_update(restore: Option<&std::path::Path>) -> std::io::Result<()> {
     let root = std::env::current_dir()?;
-    let skrip = root.join("scripts").join("pembaruan.ps1");
+    let skrip = skrip_update(&root)?;
     let exe = std::env::current_exe()?;
 
     #[cfg(windows)]
@@ -455,15 +498,6 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
         laravel::abort!(403);
     }
 
-    if mode_terpasang() {
-        inertia::flash(
-            "toast_error",
-            "Versi terpasang diperbarui melalui installer KOPINKA terbaru, bukan dari halaman ini.",
-        )?;
-
-        return Ok(redirect!(index));
-    }
-
     if baca_status().state == "running" && proses_masih_segar() {
         inertia::flash("toast_error", "Pembaruan sedang berjalan. Tunggu hingga selesai.")?;
 
@@ -499,7 +533,11 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
 
     inertia::flash(
         "toast",
-        "Pembaruan dimulai. Server akan restart otomatis; halaman ini akan memantau prosesnya.",
+        if mode_terpasang() {
+            "Pembaruan dimulai. Installer akan diunduh lalu dipasang otomatis; layanan KOPINKA akan berhenti sebentar dan menyala kembali."
+        } else {
+            "Pembaruan dimulai. Server akan restart otomatis; halaman ini akan memantau prosesnya."
+        },
     )?;
 
     Ok(redirect!(index))

@@ -81,9 +81,29 @@ Ikon tersebut membuka browser ke aplikasi. Tidak perlu menjalankan perintah apa 
 
 ## Pembaruan
 
-- **Cadangan database** dan **pemulihan** tersedia di halaman *Pembaruan Aplikasi* dan tetap berfungsi pada versi terpasang.
-- Pembaruan kode dilakukan dengan menjalankan installer versi terbaru. Installer mempertahankan database, `.env`, dan cadangan yang sudah ada.
-- Halaman *Pembaruan Aplikasi* menampilkan tautan rilis terbaru untuk diunduh.
+- **Pembaruan satu klik** tersedia di halaman *Pembaruan Aplikasi* untuk administrator: aplikasi mengunduh installer resmi dari GitHub Releases, mencadangkan database, lalu memasangnya otomatis.
+- **Cadangan database** dan **pemulihan** tetap berfungsi pada versi terpasang.
+- Database, `.env`, dan cadangan dipertahankan saat pembaruan maupun instalasi ulang.
+- Jika pembaruan otomatis gagal, jalankan `KOPINKA-Setup-<versi>.exe` terbaru secara manual. Data tetap aman.
+
+### Menyiapkan Rilis agar Bisa Diperbarui Satu Klik
+
+1. Naikkan `version` pada `Cargo.toml`, misalnya `0.1.0` menjadi `0.1.1`.
+2. Bangun dan unggah installer:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Publish
+   ```
+
+   Perintah ini memerlukan GitHub CLI (`gh`) yang sudah login (`gh auth login`). Tanpa `-Publish`, installer hanya dibuat di `dist\`.
+
+3. Pastikan rilis GitHub memuat aset bernama `KOPINKA-Setup-<versi>.exe`. Aplikasi hanya mendeteksi pembaruan bila nomor versi rilis lebih tinggi daripada versi terpasang.
+
+Catatan penting:
+
+- **Repositori privat** memerlukan `GITHUB_TOKEN` pada `.env` server agar pemeriksaan rilis dan unduhan installer berhasil. Token cukup diberi akses **Contents: Read** dan **Releases: Read**.
+- **Repositori publik** tidak memerlukan token.
+- Aplikasi terpasang menjalankan installer dalam mode senyap, sehingga layanan `KOPINKA` berhenti sebentar lalu menyala kembali.
 
 ## Menghapus Aplikasi
 

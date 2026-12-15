@@ -298,8 +298,8 @@ fn jalankan_skrip_update() -> std::io::Result<()> {
     {
         use std::os::windows::process::CommandExt;
 
-        // CREATE_NO_WINDOW | DETACHED_PROCESS: skrip tetap hidup saat server dihentikan.
-        command.creation_flags(0x0800_0000 | 0x0000_0008);
+        // CREATE_NO_WINDOW: skrip tidak membuka jendela dan tetap hidup saat server dihentikan.
+        command.creation_flags(0x0800_0000);
     }
 
     command.spawn()?;

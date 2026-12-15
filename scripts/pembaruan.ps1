@@ -11,6 +11,14 @@ $ProgressPreference = 'SilentlyContinue'
 $env:GIT_TERMINAL_PROMPT = '0'
 $env:GCM_INTERACTIVE = 'never'
 
+try {
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+}
+catch {
+    # Tanpa konsol (dijalankan latar belakang) pengaturan encoding tidak diperlukan.
+}
+
 $script:Log = New-Object System.Collections.Generic.List[string]
 $script:State = 'running'
 $script:Step = 'Menyiapkan pembaruan'

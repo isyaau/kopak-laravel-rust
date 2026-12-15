@@ -27,7 +27,8 @@ async fn the_update_page_detects_a_newer_release(app: Application) -> laravel::R
         .equals("info.versi_terbaru", "v9.9.9")
         .equals("info.sumber", "Rilis GitHub")
         .equals("info.nama_rilis", "Rilis Uji")
-        .equals("bisa_update", false);
+        .equals("bisa_update", false)
+        .equals("terpasang", false);
 
     Ok(())
 }

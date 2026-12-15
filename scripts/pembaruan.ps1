@@ -29,6 +29,8 @@ $script:StartedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
 $script:FinishedAt = $null
 $script:ServerStopped = $false
 $script:Restarted = $false
+$script:Terpasang = Test-Path -LiteralPath (Join-Path $ProjectDir 'KOPINKA-Service.exe')
+$script:NamaLayanan = 'KOPINKA'
 
 function Simpan-Status {
     $data = [ordered]@{
@@ -106,6 +108,14 @@ function Baca-Env([string]$nama) {
     }
 
     return $null
+}
+
+function Alamat-Aplikasi {
+    $port = Baca-Env 'SERVER_PORT'
+
+    if (-not $port -or $port -notmatch '^\d+$') { $port = '8000' }
+
+    return "http://127.0.0.1:$port/login"
 }
 
 function Cari-Tool([string]$nama) {
@@ -228,11 +238,39 @@ function Pulihkan-Database([string]$berkas) {
     Catat 'Database berhasil dipulihkan dari berkas cadangan.'
 }
 
+function Hentikan-Server {
+    $script:ServerStopped = $true
+
+    if ($script:Terpasang) {
+        Catat ("Menghentikan layanan {0}..." -f $script:NamaLayanan)
+        Stop-Service -Name $script:NamaLayanan -Force -ErrorAction SilentlyContinue
+
+        for ($i = 0; $i -lt 30; $i++) {
+            $layanan = Get-Service -Name $script:NamaLayanan -ErrorAction SilentlyContinue
+
+            if (-not $layanan -or $layanan.Status -eq 'Stopped') { break }
+            Start-Sleep -Seconds 1
+        }
+
+        return
+    }
+
+    Stop-Process -Id $ServerPid -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+}
+
 function Mulai-Server {
     if ($script:Restarted) { return }
 
     Catat 'Menjalankan kembali server aplikasi...'
-    Start-Process -FilePath $ExePath -ArgumentList 'serve' -WorkingDirectory $ProjectDir -WindowStyle Hidden
+
+    if ($script:Terpasang) {
+        Start-Service -Name $script:NamaLayanan
+    }
+    else {
+        Start-Process -FilePath $ExePath -ArgumentList 'serve' -WorkingDirectory $ProjectDir -WindowStyle Hidden
+    }
+
     $script:Restarted = $true
     Start-Sleep -Seconds 3
 }
@@ -258,7 +296,7 @@ function Tunggu-Server {
         Start-Sleep -Seconds 2
 
         try {
-            $response = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login' -UseBasicParsing -TimeoutSec 3
+            $response = Invoke-WebRequest -Uri (Alamat-Aplikasi) -UseBasicParsing -TimeoutSec 3
 
             if ($response.StatusCode -eq 200) { return $true }
         }
@@ -273,6 +311,10 @@ function Tunggu-Server {
 try {
     Set-Location -LiteralPath $ProjectDir
     Simpan-Status
+
+    if ($script:Terpasang -and -not $RestorePath) {
+        throw 'Pembaruan kode tidak tersedia pada instalasi layanan. Unduh dan jalankan installer KOPINKA versi terbaru.'
+    }
 
     $dikelolaNodemon = Dikelola-Nodemon
 
@@ -289,9 +331,7 @@ try {
         Cadangkan-Database 'sebelum-pulihkan' | Out-Null
 
         Langkah 'Menghentikan server sementara' 25
-        $script:ServerStopped = $true
-        Stop-Process -Id $ServerPid -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Seconds 2
+        Hentikan-Server
 
         Langkah 'Memulihkan database dari cadangan' 55
         Pulihkan-Database $RestorePath
@@ -338,9 +378,7 @@ try {
         }
         else {
             Langkah 'Menghentikan server sementara' 60
-            $script:ServerStopped = $true
-            Stop-Process -Id $ServerPid -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 2
+            Hentikan-Server
 
             Langkah 'Membangun aplikasi Rust' 72
             $profil = if ($ExePath -match '\\release\\') { @('build', '--release') } else { @('build') }

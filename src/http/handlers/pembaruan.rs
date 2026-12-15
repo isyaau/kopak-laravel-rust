@@ -363,13 +363,23 @@ pub(crate) fn jalankan_skrip_update(restore: Option<&std::path::Path>) -> std::i
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 
-        let log = buka_log(&root)?;
-        let mut langsung = perintah_skrip(&root, &skrip, &exe, restore);
+        // Pada instalasi layanan, WinSW dapat menghentikan seluruh pohon proses saat
+        // layanan dimatikan. Skrip pemulihan harus berjalan di luar pohon itu.
+        let terpasang = root.join("KOPINKA-Service.exe").exists();
 
-        langsung.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
-        langsung.creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
+        if !terpasang {
+            let log = buka_log(&root)?;
+            let mut langsung = perintah_skrip(&root, &skrip, &exe, restore);
 
-        if langsung.spawn().is_ok() || jalankan_lewat_wmi(&root, &skrip, &exe, restore).unwrap_or(false) {
+            langsung.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
+            langsung.creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
+
+            if langsung.spawn().is_ok() {
+                return Ok(());
+            }
+        }
+
+        if jalankan_lewat_wmi(&root, &skrip, &exe, restore).unwrap_or(false) {
             return Ok(());
         }
 
@@ -405,6 +415,12 @@ pub(crate) fn proses_masih_segar() -> bool {
         .unwrap_or(false)
 }
 
+fn mode_terpasang() -> bool {
+    std::env::var("KOPINKA_INSTALLED")
+        .map(|nilai| nilai.trim() == "1")
+        .unwrap_or(false)
+}
+
 fn status_terkini() -> UpdateStatus {
     let status = baca_status();
 
@@ -428,6 +444,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> Page {
             info => periksa_pembaruan().await,
             status => status_terkini(),
             bisa_update => boleh_update(&user),
+            terpasang => mode_terpasang(),
             backups => crate::http::handlers::backup::daftar(),
         },
     )
@@ -436,6 +453,15 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> Page {
 pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
     if !boleh_update(&user) {
         laravel::abort!(403);
+    }
+
+    if mode_terpasang() {
+        inertia::flash(
+            "toast_error",
+            "Versi terpasang diperbarui melalui installer KOPINKA terbaru, bukan dari halaman ini.",
+        )?;
+
+        return Ok(redirect!(index));
     }
 
     if baca_status().state == "running" && proses_masih_segar() {

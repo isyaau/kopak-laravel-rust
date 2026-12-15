@@ -1,0 +1,18 @@
+<service>
+  <id>KOPINKA</id>
+  <name>KOPINKA</name>
+  <description>Aplikasi Koperasi Kopinka</description>
+  <executable>%BASE%\koperasi-rust.exe</executable>
+  <arguments>serve</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+  <startmode>Automatic</startmode>
+  <depend>KOPINKA-PostgreSQL</depend>
+  <env name="KOPINKA_INSTALLED" value="1"/>
+  <logpath>%BASE%\storage\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>5120</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+  <onfailure action="restart" delay="10 sec"/>
+  <stoptimeout>20 sec</stoptimeout>
+</service>

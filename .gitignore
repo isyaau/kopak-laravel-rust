@@ -20,4 +20,6 @@
 /storage/logs/*.json
 /storage/logs/*.log
 /target
+/dist/
+/installer/stage/
 Thumbs.db

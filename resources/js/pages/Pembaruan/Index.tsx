@@ -54,6 +54,7 @@ interface Props {
     info: UpdateInfo;
     status: UpdateStatus;
     bisa_update: boolean;
+    terpasang: boolean;
     backups: BackupInfo[];
 }
 
@@ -139,7 +140,7 @@ function CommandRow({ label, command }: { label: string; command: string }) {
     );
 }
 
-export default function Index({ info, status: statusAwal, bisa_update, backups }: Props) {
+export default function Index({ info, status: statusAwal, bisa_update, terpasang, backups }: Props) {
     const [proses, setProses] = useState<UpdateStatus>(statusAwal);
     const [terputus, setTerputus] = useState(false);
     const [membuatCadangan, setMembuatCadangan] = useState(false);
@@ -234,12 +235,13 @@ export default function Index({ info, status: statusAwal, bisa_update, backups }
                     <div>
                         <h1 className="text-2xl font-semibold tracking-tight">Pembaruan Aplikasi</h1>
                         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                            Periksa versi terbaru dari repositori GitHub, lalu perbarui aplikasi dengan satu klik.
-                            Catatan rilis dan panduan manual tetap tersedia sebagai cadangan.
+                            {terpasang
+                                ? 'Versi terpasang diperbarui dengan menjalankan installer KOPINKA terbaru. Catatan rilis tetap dapat diperiksa di halaman ini.'
+                                : 'Periksa versi terbaru dari repositori GitHub, lalu perbarui aplikasi dengan satu klik. Catatan rilis dan panduan manual tetap tersedia sebagai cadangan.'}
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        {bisa_update && (
+                        {bisa_update && !terpasang && (
                             <Button size="sm" onClick={mulaiUpdate} disabled={sedangBerjalan}>
                                 {sedangBerjalan ? <Loader2 className="animate-spin" /> : <Play />}
                                 {sedangBerjalan ? 'Sedang Memperbarui...' : 'Update Sekarang'}
@@ -323,7 +325,7 @@ export default function Index({ info, status: statusAwal, bisa_update, backups }
                                     Muat Ulang Halaman
                                 </Button>
                             )}
-                            {proses.state === 'failed' && bisa_update && (
+                            {proses.state === 'failed' && bisa_update && !terpasang && (
                                 <Button size="sm" onClick={mulaiUpdate}>
                                     <Play />
                                     Coba Lagi

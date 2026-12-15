@@ -188,8 +188,8 @@ export default function Index({ info, status: statusAwal, bisa_update }: Props) 
                     <div>
                         <h1 className="text-2xl font-semibold tracking-tight">Pembaruan Aplikasi</h1>
                         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                            Periksa apakah sudah ada versi terbaru dari repositori GitHub, lihat catatan rilis, dan
-                            ikuti panduan pembaruan yang aman.
+                            Periksa versi terbaru dari repositori GitHub, lalu perbarui aplikasi dengan satu klik.
+                            Catatan rilis dan panduan manual tetap tersedia sebagai cadangan.
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">

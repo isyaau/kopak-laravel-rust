@@ -46,8 +46,17 @@ function Simpan-Status {
     Move-Item -LiteralPath $tmp -Destination $StatusPath -Force
 }
 
+function Simpan-Baris([string]$baris) {
+    $bersih = ($baris -replace '\x1b\[[0-9;]*[A-Za-z]', '' -replace '[^\x20-\x7E]', '')
+    $script:Log.Add($bersih.TrimEnd())
+
+    while ($script:Log.Count -gt 120) {
+        $script:Log.RemoveAt(0)
+    }
+}
+
 function Catat([string]$pesan) {
-    $script:Log.Add(("{0}  {1}" -f (Get-Date -Format 'HH:mm:ss'), $pesan))
+    Simpan-Baris ("{0}  {1}" -f (Get-Date -Format 'HH:mm:ss'), $pesan)
     Simpan-Status
 }
 
@@ -69,7 +78,7 @@ function Jalankan([string]$file, [string[]]$argumen) {
         $ErrorActionPreference = $sebelum
     }
     foreach ($baris in $output) {
-        $script:Log.Add($baris)
+        Simpan-Baris $baris
     }
     $kode = $LASTEXITCODE
     Simpan-Status

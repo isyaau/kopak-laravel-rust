@@ -262,34 +262,59 @@ fn tulis_status(status: &UpdateStatus) -> std::io::Result<()> {
     std::fs::write(path, isi)
 }
 
-fn jalankan_skrip_update() -> std::io::Result<()> {
-    let root = std::env::current_dir()?;
-    let skrip = root.join("scripts").join("pembaruan.ps1");
-    let exe = std::env::current_exe()?;
-    let log_path = root.join("storage").join("logs").join("pembaruan-spawn.log");
+fn buka_log(root: &std::path::Path) -> std::io::Result<std::fs::File> {
+    let dir = root.join("storage").join("logs");
+    std::fs::create_dir_all(&dir)?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("pembaruan-spawn.log"))
+}
 
-    if let Some(parent) = log_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-
-    let log = std::fs::OpenOptions::new().create(true).append(true).open(log_path)?;
-
+fn perintah_skrip(root: &std::path::Path, skrip: &std::path::Path, exe: &std::path::Path) -> Command {
     let mut command = Command::new("powershell");
+
     command
         .arg("-NoProfile")
         .arg("-ExecutionPolicy")
         .arg("Bypass")
         .arg("-File")
-        .arg(&skrip)
+        .arg(skrip)
         .arg("-ProjectDir")
-        .arg(&root)
+        .arg(root)
         .arg("-ServerPid")
         .arg(std::process::id().to_string())
         .arg("-ExePath")
-        .arg(&exe)
+        .arg(exe)
         .arg("-StatusPath")
         .arg(status_path())
-        .current_dir(&root)
+        .current_dir(root)
+        .stdin(Stdio::null());
+
+    command
+}
+
+fn jalankan_lewat_wmi(root: &std::path::Path, skrip: &std::path::Path, exe: &std::path::Path) -> std::io::Result<bool> {
+    // WMI membuat proses di luar job proses server, sehingga pembaruan tetap hidup
+    // ketika server dihentikan sementara untuk dibangun ulang.
+    let helper = r#"
+$ErrorActionPreference = 'Stop'
+$cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $env:KOPINKA_SKRIP + '" -ProjectDir "' + $env:KOPINKA_ROOT + '" -ServerPid ' + $env:KOPINKA_PID + ' -ExePath "' + $env:KOPINKA_EXE + '" -StatusPath "' + $env:KOPINKA_STATUS + '"'
+$hasil = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; CurrentDirectory = $env:KOPINKA_ROOT }
+if ($hasil.ReturnValue -ne 0) { exit 1 }
+"#;
+
+    let log = buka_log(root)?;
+    let mut command = Command::new("powershell");
+
+    command
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", helper])
+        .env("KOPINKA_SKRIP", skrip)
+        .env("KOPINKA_ROOT", root)
+        .env("KOPINKA_PID", std::process::id().to_string())
+        .env("KOPINKA_EXE", exe)
+        .env("KOPINKA_STATUS", status_path())
+        .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log));
@@ -298,11 +323,50 @@ fn jalankan_skrip_update() -> std::io::Result<()> {
     {
         use std::os::windows::process::CommandExt;
 
-        // CREATE_NO_WINDOW: skrip tidak membuka jendela dan tetap hidup saat server dihentikan.
         command.creation_flags(0x0800_0000);
     }
 
-    command.spawn()?;
+    Ok(command.status()?.success())
+}
+
+fn jalankan_skrip_update() -> std::io::Result<()> {
+    let root = std::env::current_dir()?;
+    let skrip = root.join("scripts").join("pembaruan.ps1");
+    let exe = std::env::current_exe()?;
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+
+        let log = buka_log(&root)?;
+        let mut langsung = perintah_skrip(&root, &skrip, &exe);
+
+        langsung.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
+        langsung.creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
+
+        if langsung.spawn().is_ok() || jalankan_lewat_wmi(&root, &skrip, &exe).unwrap_or(false) {
+            return Ok(());
+        }
+
+        let log = buka_log(&root)?;
+        let mut cadangan = perintah_skrip(&root, &skrip, &exe);
+
+        cadangan.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
+        cadangan.creation_flags(CREATE_NO_WINDOW);
+        cadangan.spawn()?;
+    }
+
+    #[cfg(not(windows))]
+    {
+        let log = buka_log(&root)?;
+        let mut command = perintah_skrip(&root, &skrip, &exe);
+
+        command.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
+        command.spawn()?;
+    }
 
     Ok(())
 }
@@ -319,12 +383,28 @@ fn proses_masih_segar() -> bool {
         .unwrap_or(false)
 }
 
+fn status_terkini() -> UpdateStatus {
+    let status = baca_status();
+
+    if status.state == "running" && !proses_masih_segar() {
+        return UpdateStatus {
+            state: "failed".to_string(),
+            step: "Pembaruan terhenti".to_string(),
+            error: Some("Proses pembaruan sebelumnya tidak selesai. Silakan jalankan pembaruan ulang.".to_string()),
+            finished_at: Some(laravel::now().format("%Y-%m-%d %H:%M:%S")),
+            ..status
+        };
+    }
+
+    status
+}
+
 pub async fn index(Authenticated(user): Authenticated<User>) -> Page {
     inertia::render(
         "Pembaruan/Index",
         props! {
             info => periksa_pembaruan().await,
-            status => baca_status(),
+            status => status_terkini(),
             bisa_update => boleh_update(&user),
         },
     )
@@ -377,5 +457,5 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
 }
 
 pub async fn status() -> Json<UpdateStatus> {
-    Json(baca_status())
+    Json(status_terkini())
 }

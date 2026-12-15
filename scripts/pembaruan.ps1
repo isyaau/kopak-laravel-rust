@@ -6,6 +6,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+# Jangan pernah menunggu input kredensial Git; repositori publik tidak membutuhkannya.
+$env:GIT_TERMINAL_PROMPT = '0'
+$env:GCM_INTERACTIVE = 'never'
 
 $script:Log = New-Object System.Collections.Generic.List[string]
 $script:State = 'running'
@@ -47,15 +51,23 @@ function Langkah([string]$nama, [int]$persen) {
 
 function Jalankan([string]$file, [string[]]$argumen) {
     Catat ("> {0} {1}" -f $file, ($argumen -join ' '))
-    $output = & $file @argumen 2>&1
+    $sebelum = $ErrorActionPreference
+    # Keluaran stderr dari perintah native bukan kegagalan selama exit code 0.
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & $file @argumen 2>&1 | ForEach-Object { [string]$_ }
+    }
+    finally {
+        $ErrorActionPreference = $sebelum
+    }
     foreach ($baris in $output) {
-        $script:Log.Add([string]$baris)
+        $script:Log.Add($baris)
     }
-    if ($LASTEXITCODE -ne 0) {
-        Simpan-Status
-        throw "Perintah gagal (kode $LASTEXITCODE): $file $($argumen -join ' ')"
-    }
+    $kode = $LASTEXITCODE
     Simpan-Status
+    if ($kode -ne 0) {
+        throw "Perintah gagal (kode $kode): $file $($argumen -join ' ')"
+    }
 }
 
 function Mulai-Server {
@@ -67,43 +79,97 @@ function Mulai-Server {
     Start-Sleep -Seconds 3
 }
 
-Set-Location -LiteralPath $ProjectDir
-Simpan-Status
+function Dikelola-Nodemon {
+    $current = $ServerPid
+
+    for ($i = 0; $i -lt 8; $i++) {
+        $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$current" -ErrorAction SilentlyContinue
+
+        if (-not $proc) { return $false }
+        if ($proc.CommandLine -match 'nodemon') { return $true }
+        if (-not $proc.ParentProcessId -or $proc.ParentProcessId -eq 0) { return $false }
+
+        $current = [int]$proc.ParentProcessId
+    }
+
+    return $false
+}
+
+function Tunggu-Server {
+    for ($i = 0; $i -lt 90; $i++) {
+        Start-Sleep -Seconds 2
+
+        try {
+            $response = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login' -UseBasicParsing -TimeoutSec 3
+
+            if ($response.StatusCode -eq 200) { return $true }
+        }
+        catch {
+            # Server masih dibangun ulang; coba lagi.
+        }
+    }
+
+    return $false
+}
 
 try {
+    Set-Location -LiteralPath $ProjectDir
+    Simpan-Status
+
+    $dikelolaNodemon = Dikelola-Nodemon
+
+    if ($dikelolaNodemon) {
+        Catat 'Server sedang dikelola nodemon (mode pengembangan).'
+    }
+
     Langkah 'Menarik kode terbaru dari GitHub' 10
     Jalankan 'git' @('pull', '--ff-only')
 
     Langkah 'Memasang dependensi frontend' 30
-    if (Test-Path -LiteralPath (Join-Path $ProjectDir 'package-lock.json')) {
-        Jalankan 'cmd' @('/c', 'npm ci')
-    }
-    else {
-        Jalankan 'cmd' @('/c', 'npm install')
-    }
+    Jalankan 'cmd' @('/c', 'npm install --no-audit --no-fund')
 
     Langkah 'Membangun aset frontend' 50
     Jalankan 'cmd' @('/c', 'npm run build')
 
-    Langkah 'Menghentikan server sementara' 60
-    $script:ServerStopped = $true
-    Stop-Process -Id $ServerPid -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
+    if ($dikelolaNodemon) {
+        Langkah 'Meminta nodemon membangun ulang server' 65
+        $berkasPantau = Join-Path $ProjectDir 'Cargo.toml'
+        (Get-Item -LiteralPath $berkasPantau).LastWriteTime = Get-Date
+        Catat 'Perubahan terdeteksi oleh nodemon. Menunggu server siap...'
 
-    Langkah 'Membangun aplikasi Rust' 72
-    $profil = if ($ExePath -match '\\release\\') { @('build', '--release') } else { @('build') }
-    Jalankan 'cargo' $profil
+        if (-not (Tunggu-Server)) {
+            throw 'Server tidak kembali setelah dibangun ulang oleh nodemon.'
+        }
 
-    Langkah 'Menjalankan migrasi database' 86
-    try {
-        Jalankan $ExePath @('migrate', '-n')
+        Langkah 'Menjalankan migrasi database' 88
+        try {
+            Jalankan $ExePath @('migrate', '-n')
+        }
+        catch {
+            Catat ("Peringatan migrasi: {0}" -f $_.Exception.Message)
+        }
     }
-    catch {
-        Catat ("Peringatan migrasi: {0}" -f $_.Exception.Message)
-    }
+    else {
+        Langkah 'Menghentikan server sementara' 60
+        $script:ServerStopped = $true
+        Stop-Process -Id $ServerPid -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
 
-    Langkah 'Menjalankan kembali server' 94
-    Mulai-Server
+        Langkah 'Membangun aplikasi Rust' 72
+        $profil = if ($ExePath -match '\\release\\') { @('build', '--release') } else { @('build') }
+        Jalankan 'cargo' $profil
+
+        Langkah 'Menjalankan migrasi database' 86
+        try {
+            Jalankan $ExePath @('migrate', '-n')
+        }
+        catch {
+            Catat ("Peringatan migrasi: {0}" -f $_.Exception.Message)
+        }
+
+        Langkah 'Menjalankan kembali server' 94
+        Mulai-Server
+    }
 
     $script:State = 'success'
     $script:Step = 'Pembaruan selesai'

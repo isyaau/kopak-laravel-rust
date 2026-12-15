@@ -266,6 +266,13 @@ fn jalankan_skrip_update() -> std::io::Result<()> {
     let root = std::env::current_dir()?;
     let skrip = root.join("scripts").join("pembaruan.ps1");
     let exe = std::env::current_exe()?;
+    let log_path = root.join("storage").join("logs").join("pembaruan-spawn.log");
+
+    if let Some(parent) = log_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let log = std::fs::OpenOptions::new().create(true).append(true).open(log_path)?;
 
     let mut command = Command::new("powershell");
     command
@@ -284,8 +291,8 @@ fn jalankan_skrip_update() -> std::io::Result<()> {
         .arg(status_path())
         .current_dir(&root)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(Stdio::from(log.try_clone()?))
+        .stderr(Stdio::from(log));
 
     #[cfg(windows)]
     {
@@ -298,6 +305,18 @@ fn jalankan_skrip_update() -> std::io::Result<()> {
     command.spawn()?;
 
     Ok(())
+}
+
+fn proses_masih_segar() -> bool {
+    std::fs::metadata(status_path())
+        .and_then(|metadata| metadata.modified())
+        .map(|modified| {
+            modified
+                .elapsed()
+                .map(|elapsed| elapsed.as_secs() < 1800)
+                .unwrap_or(false)
+        })
+        .unwrap_or(false)
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> Page {
@@ -316,7 +335,7 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
         laravel::abort!(403);
     }
 
-    if baca_status().state == "running" {
+    if baca_status().state == "running" && proses_masih_segar() {
         inertia::flash("toast_error", "Pembaruan sedang berjalan. Tunggu hingga selesai.")?;
 
         return Ok(redirect!(index));
@@ -333,6 +352,17 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
     };
 
     if let Err(pesan) = tulis_status(&awal).and_then(|_| jalankan_skrip_update()) {
+        let gagal = UpdateStatus {
+            state: "failed".to_string(),
+            step: "Pembaruan gagal dimulai".to_string(),
+            progress: 0,
+            log: vec![format!("Tidak dapat menjalankan skrip pembaruan: {pesan}")],
+            started_at: awal.started_at.clone(),
+            finished_at: Some(laravel::now().format("%Y-%m-%d %H:%M:%S")),
+            error: Some(pesan.to_string()),
+        };
+        let _ = tulis_status(&gagal);
+
         inertia::flash("toast_error", format!("Pembaruan tidak dapat dimulai: {pesan}"))?;
 
         return Ok(redirect!(index));

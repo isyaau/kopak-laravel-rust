@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory = $true)][string]$ProjectDir,
     [Parameter(Mandatory = $true)][int]$ServerPid,
     [Parameter(Mandatory = $true)][string]$ExePath,
-    [Parameter(Mandatory = $true)][string]$StatusPath
+    [Parameter(Mandatory = $true)][string]$StatusPath,
+    [Parameter(Mandatory = $false)][string]$RestorePath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,6 +88,146 @@ function Jalankan([string]$file, [string[]]$argumen) {
     }
 }
 
+function Baca-Env([string]$nama) {
+    $berkas = Join-Path $ProjectDir '.env'
+
+    if (-not (Test-Path -LiteralPath $berkas)) { return $null }
+
+    foreach ($baris in Get-Content -LiteralPath $berkas) {
+        if ($baris -match "^\s*$([regex]::Escape($nama))\s*=\s*(.*)$") {
+            $nilai = $Matches[1].Trim()
+
+            if ($nilai.Length -ge 2 -and (($nilai.StartsWith('"') -and $nilai.EndsWith('"')) -or ($nilai.StartsWith("'") -and $nilai.EndsWith("'")))) {
+                $nilai = $nilai.Substring(1, $nilai.Length - 2)
+            }
+
+            return $nilai
+        }
+    }
+
+    return $null
+}
+
+function Cari-Tool([string]$nama) {
+    $berkas = "$nama.exe"
+    $pgBin = Baca-Env 'PG_BIN'
+
+    if (-not $pgBin) { $pgBin = $env:PG_BIN }
+    if ($pgBin) {
+        $kandidat = Join-Path $pgBin $berkas
+
+        if (Test-Path -LiteralPath $kandidat) { return $kandidat }
+    }
+
+    $perintah = Get-Command $nama -ErrorAction SilentlyContinue
+
+    if ($perintah) { return $perintah.Source }
+
+    $induk = 'C:\Program Files\PostgreSQL'
+
+    if (Test-Path -LiteralPath $induk) {
+        $versi = Get-ChildItem -LiteralPath $induk -Directory |
+            Where-Object { $_.Name -match '^\d+$' } |
+            Sort-Object { [int]$_.Name } -Descending
+
+        foreach ($item in $versi) {
+            $kandidat = Join-Path $item.FullName "bin\$berkas"
+
+            if (Test-Path -LiteralPath $kandidat) { return $kandidat }
+        }
+    }
+
+    return $null
+}
+
+function Cadangkan-Database([string]$awalan) {
+    $url = Baca-Env 'DATABASE_URL'
+
+    if (-not $url) {
+        throw 'DATABASE_URL tidak ditemukan pada .env sehingga database tidak dapat dicadangkan.'
+    }
+
+    $pgDump = Cari-Tool 'pg_dump'
+
+    if (-not $pgDump) {
+        throw 'pg_dump tidak ditemukan. Pasang PostgreSQL client atau atur PG_BIN.'
+    }
+
+    $folder = Join-Path $ProjectDir 'storage\backups'
+    New-Item -ItemType Directory -Force -Path $folder | Out-Null
+
+    $berkas = Join-Path $folder ("{0}-{1}.dump" -f $awalan, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Catat ("> pg_dump --format=custom --no-owner --exclude-table=sessions --file={0}" -f (Split-Path $berkas -Leaf))
+
+    $sebelum = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+
+    try {
+        $output = & $pgDump $url '--format=custom' '--no-owner' '--exclude-table=sessions' "--file=$berkas" 2>&1 | ForEach-Object { [string]$_ }
+    }
+    finally {
+        $ErrorActionPreference = $sebelum
+    }
+
+    foreach ($baris in $output) {
+        Simpan-Baris $baris
+    }
+
+    $kode = $LASTEXITCODE
+    Simpan-Status
+
+    if ($kode -ne 0) {
+        throw "pg_dump gagal dengan kode $kode."
+    }
+
+    if (-not (Test-Path -LiteralPath $berkas)) {
+        throw 'Berkas cadangan database tidak terbentuk.'
+    }
+
+    Catat ("Cadangan database dibuat: {0}" -f (Split-Path $berkas -Leaf))
+
+    return $berkas
+}
+
+function Pulihkan-Database([string]$berkas) {
+    $url = Baca-Env 'DATABASE_URL'
+
+    if (-not $url) {
+        throw 'DATABASE_URL tidak ditemukan pada .env sehingga database tidak dapat dipulihkan.'
+    }
+
+    $pgRestore = Cari-Tool 'pg_restore'
+
+    if (-not $pgRestore) {
+        throw 'pg_restore tidak ditemukan. Pasang PostgreSQL client atau atur PG_BIN.'
+    }
+
+    Catat ("> pg_restore --clean --if-exists --no-owner {0}" -f (Split-Path $berkas -Leaf))
+
+    $sebelum = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+
+    try {
+        $output = & $pgRestore "--dbname=$url" '--clean' '--if-exists' '--no-owner' $berkas 2>&1 | ForEach-Object { [string]$_ }
+    }
+    finally {
+        $ErrorActionPreference = $sebelum
+    }
+
+    foreach ($baris in $output) {
+        Simpan-Baris $baris
+    }
+
+    $kode = $LASTEXITCODE
+    Simpan-Status
+
+    if ($kode -ne 0) {
+        throw "pg_restore gagal dengan kode $kode."
+    }
+
+    Catat 'Database berhasil dipulihkan dari berkas cadangan.'
+}
+
 function Mulai-Server {
     if ($script:Restarted) { return }
 
@@ -139,64 +280,94 @@ try {
         Catat 'Server sedang dikelola nodemon (mode pengembangan).'
     }
 
-    Langkah 'Menarik kode terbaru dari GitHub' 10
-    Jalankan 'git' @('pull', '--ff-only')
-
-    Langkah 'Memasang dependensi frontend' 30
-    Jalankan 'cmd' @('/c', 'npm install --no-audit --no-fund')
-
-    Langkah 'Membangun aset frontend' 50
-    Jalankan 'cmd' @('/c', 'npm run build')
-
-    if ($dikelolaNodemon) {
-        Langkah 'Meminta nodemon membangun ulang server' 65
-        $berkasPantau = Join-Path $ProjectDir 'Cargo.toml'
-        (Get-Item -LiteralPath $berkasPantau).LastWriteTime = Get-Date
-        Catat 'Perubahan terdeteksi oleh nodemon. Menunggu server siap...'
-
-        if (-not (Tunggu-Server)) {
-            throw 'Server tidak kembali setelah dibangun ulang oleh nodemon.'
+    if ($RestorePath) {
+        if (-not (Test-Path -LiteralPath $RestorePath)) {
+            throw "Berkas cadangan tidak ditemukan: $RestorePath"
         }
 
-        Langkah 'Menjalankan migrasi database' 88
-        try {
-            Jalankan $ExePath @('migrate', '-n')
-        }
-        catch {
-            Catat ("Peringatan migrasi: {0}" -f $_.Exception.Message)
-        }
-    }
-    else {
-        Langkah 'Menghentikan server sementara' 60
+        Langkah 'Mencadangkan database saat ini' 8
+        Cadangkan-Database 'sebelum-pulihkan' | Out-Null
+
+        Langkah 'Menghentikan server sementara' 25
         $script:ServerStopped = $true
         Stop-Process -Id $ServerPid -Force -ErrorAction SilentlyContinue
         Start-Sleep -Seconds 2
 
-        Langkah 'Membangun aplikasi Rust' 72
-        $profil = if ($ExePath -match '\\release\\') { @('build', '--release') } else { @('build') }
-        Jalankan 'cargo' $profil
+        Langkah 'Memulihkan database dari cadangan' 55
+        Pulihkan-Database $RestorePath
 
-        Langkah 'Menjalankan migrasi database' 86
-        try {
-            Jalankan $ExePath @('migrate', '-n')
-        }
-        catch {
-            Catat ("Peringatan migrasi: {0}" -f $_.Exception.Message)
-        }
-
-        Langkah 'Menjalankan kembali server' 94
+        Langkah 'Menjalankan kembali server' 90
         Mulai-Server
-    }
 
-    $script:State = 'success'
-    $script:Step = 'Pembaruan selesai'
-    $script:Progress = 100
-    $script:FinishedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
-    Catat 'Pembaruan berhasil. Aplikasi sudah menggunakan versi terbaru.'
+        $script:State = 'success'
+        $script:Step = 'Pemulihan database selesai'
+        $script:Progress = 100
+        $script:FinishedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        Catat 'Pemulihan database berhasil. Aplikasi kembali berjalan dengan data dari cadangan.'
+    }
+    else {
+        Langkah 'Mencadangkan database' 6
+        Cadangkan-Database 'sebelum-update' | Out-Null
+
+        Langkah 'Menarik kode terbaru dari GitHub' 14
+        Jalankan 'git' @('pull', '--ff-only')
+
+        Langkah 'Memasang dependensi frontend' 30
+        Jalankan 'cmd' @('/c', 'npm install --no-audit --no-fund')
+
+        Langkah 'Membangun aset frontend' 50
+        Jalankan 'cmd' @('/c', 'npm run build')
+
+        if ($dikelolaNodemon) {
+            Langkah 'Meminta nodemon membangun ulang server' 65
+            $berkasPantau = Join-Path $ProjectDir 'Cargo.toml'
+            (Get-Item -LiteralPath $berkasPantau).LastWriteTime = Get-Date
+            Catat 'Perubahan terdeteksi oleh nodemon. Menunggu server siap...'
+
+            if (-not (Tunggu-Server)) {
+                throw 'Server tidak kembali setelah dibangun ulang oleh nodemon.'
+            }
+
+            Langkah 'Menjalankan migrasi database' 88
+            try {
+                Jalankan $ExePath @('migrate', '-n')
+            }
+            catch {
+                Catat ("Peringatan migrasi: {0}" -f $_.Exception.Message)
+            }
+        }
+        else {
+            Langkah 'Menghentikan server sementara' 60
+            $script:ServerStopped = $true
+            Stop-Process -Id $ServerPid -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+
+            Langkah 'Membangun aplikasi Rust' 72
+            $profil = if ($ExePath -match '\\release\\') { @('build', '--release') } else { @('build') }
+            Jalankan 'cargo' $profil
+
+            Langkah 'Menjalankan migrasi database' 86
+            try {
+                Jalankan $ExePath @('migrate', '-n')
+            }
+            catch {
+                Catat ("Peringatan migrasi: {0}" -f $_.Exception.Message)
+            }
+
+            Langkah 'Menjalankan kembali server' 94
+            Mulai-Server
+        }
+
+        $script:State = 'success'
+        $script:Step = 'Pembaruan selesai'
+        $script:Progress = 100
+        $script:FinishedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        Catat 'Pembaruan berhasil. Aplikasi sudah menggunakan versi terbaru.'
+    }
 }
 catch {
     $script:State = 'failed'
-    $script:Step = 'Pembaruan gagal'
+    $script:Step = if ($RestorePath) { 'Pemulihan gagal' } else { 'Pembaruan gagal' }
     $script:PesanError = $_.Exception.Message
     $script:FinishedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
     Catat ("Gagal: {0}" -f $_.Exception.Message)

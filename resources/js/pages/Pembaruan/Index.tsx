@@ -7,21 +7,26 @@ import {
     CheckCircle2,
     ClipboardCopy,
     CloudDownload,
+    Database,
+    Download,
     ExternalLink,
     GitBranch,
     Loader2,
     Play,
     RefreshCw,
+    RotateCcw,
     ShieldCheck,
     Sparkles,
     Terminal,
+    Trash2,
     WifiOff,
 } from 'lucide-react';
 
-import { formatDate } from '@/lib/utils';
+import { formatDate, formatTime } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 interface CommitInfo {
     sha: string;
@@ -49,6 +54,15 @@ interface Props {
     info: UpdateInfo;
     status: UpdateStatus;
     bisa_update: boolean;
+    backups: BackupInfo[];
+}
+
+interface BackupInfo {
+    nama: string;
+    ukuran: number;
+    ukuran_label: string;
+    dibuat: string;
+    keterangan: string;
 }
 
 interface UpdateStatus {
@@ -125,10 +139,14 @@ function CommandRow({ label, command }: { label: string; command: string }) {
     );
 }
 
-export default function Index({ info, status: statusAwal, bisa_update }: Props) {
+export default function Index({ info, status: statusAwal, bisa_update, backups }: Props) {
     const [proses, setProses] = useState<UpdateStatus>(statusAwal);
     const [terputus, setTerputus] = useState(false);
+    const [membuatCadangan, setMembuatCadangan] = useState(false);
+    const [konfirmasi, setKonfirmasi] = useState<{ aksi: 'pulihkan' | 'hapus'; nama: string } | null>(null);
     const sedangBerjalan = proses.state === 'running';
+    const modePemulihan = proses.step.toLowerCase().includes('pulih');
+    const sedangMemulihkan = sedangBerjalan && modePemulihan;
 
     useEffect(() => {
         if (!sedangBerjalan) return;
@@ -167,6 +185,34 @@ export default function Index({ info, status: statusAwal, bisa_update }: Props) 
     const mulaiUpdate = () => {
         setTerputus(false);
         router.post('/pembaruan/jalankan', {}, { preserveScroll: true });
+    };
+
+    const buatCadangan = () => {
+        setMembuatCadangan(true);
+        router.post(
+            '/pembaruan/backup',
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setMembuatCadangan(false),
+            },
+        );
+    };
+
+    const jalankanKonfirmasi = () => {
+        if (!konfirmasi) return;
+
+        const { aksi, nama } = konfirmasi;
+        const url = `/pembaruan/backup/${encodeURIComponent(nama)}`;
+
+        setKonfirmasi(null);
+
+        if (aksi === 'pulihkan') {
+            setTerputus(false);
+            router.post(`${url}/pulihkan`, {}, { preserveScroll: true });
+        } else {
+            router.delete(url, { preserveScroll: true });
+        }
     };
 
     const status = info.error ? 'error' : info.ada_pembaruan ? 'update' : info.versi_terbaru ? 'latest' : 'empty';
@@ -242,10 +288,16 @@ export default function Index({ info, status: statusAwal, bisa_update }: Props) 
                                     <div className="flex flex-wrap items-center gap-2">
                                         <h2 className="text-base font-semibold">
                                             {proses.state === 'running'
-                                                ? 'Pembaruan sedang berjalan'
+                                                ? sedangMemulihkan
+                                                    ? 'Pemulihan database sedang berjalan'
+                                                    : 'Pembaruan sedang berjalan'
                                                 : proses.state === 'success'
-                                                  ? 'Pembaruan berhasil'
-                                                  : 'Pembaruan gagal'}
+                                                  ? modePemulihan
+                                                      ? 'Pemulihan database berhasil'
+                                                      : 'Pembaruan berhasil'
+                                                  : modePemulihan
+                                                    ? 'Pemulihan database gagal'
+                                                    : 'Pembaruan gagal'}
                                         </h2>
                                         <Badge
                                             variant={
@@ -414,6 +466,113 @@ export default function Index({ info, status: statusAwal, bisa_update }: Props) 
                     </div>
                 </div>
 
+                <Card>
+                    <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+                        <div>
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <Database className="size-4 text-primary" />
+                                Cadangan Database
+                            </CardTitle>
+                            <CardDescription>
+                                Cadangan dibuat otomatis sebelum pembaruan dijalankan. Unduh cadangan untuk penyimpanan
+                                luar, atau pulihkan data dari cadangan yang tersedia.
+                            </CardDescription>
+                        </div>
+                        {bisa_update && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={buatCadangan}
+                                disabled={membuatCadangan || sedangBerjalan}
+                            >
+                                {membuatCadangan ? <Loader2 className="animate-spin" /> : <Database />}
+                                {membuatCadangan ? 'Membuat Cadangan...' : 'Buat Cadangan'}
+                            </Button>
+                        )}
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                        <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs leading-relaxed text-muted-foreground">
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+                            <span>
+                                Pemulihan akan mengganti seluruh data saat ini dengan isi cadangan. Sistem membuat
+                                cadangan pengaman terlebih dahulu dan menjalankan ulang server setelah pemulihan.
+                            </span>
+                        </div>
+
+                        {!bisa_update && (
+                            <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                                Hanya administrator yang dapat membuat, mengunduh, atau memulihkan cadangan database.
+                            </p>
+                        )}
+
+                        {backups.length === 0 ? (
+                            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                                Belum ada cadangan database. Cadangan pertama akan dibuat otomatis saat pembaruan
+                                dijalankan.
+                            </p>
+                        ) : (
+                            <ul className="divide-y divide-border rounded-lg border">
+                                {backups.map((backup) => (
+                                    <li key={backup.nama} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+                                        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                            <Database className="size-4" />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate font-mono text-xs font-medium" title={backup.nama}>
+                                                {backup.nama}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {backup.keterangan} · {formatTime(backup.dibuat)} ·{' '}
+                                                {backup.ukuran_label}
+                                            </p>
+                                        </div>
+                                        {bisa_update && (
+                                            <div className="flex items-center gap-1">
+                                                <Button
+                                                    asChild
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-8 text-muted-foreground hover:text-primary"
+                                                    title="Unduh cadangan"
+                                                >
+                                                    <a
+                                                        href={`/pembaruan/backup/${encodeURIComponent(backup.nama)}/unduh`}
+                                                        aria-label="Unduh cadangan"
+                                                    >
+                                                        <Download />
+                                                    </a>
+                                                </Button>
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        setKonfirmasi({ aksi: 'pulihkan', nama: backup.nama })
+                                                    }
+                                                    disabled={sedangBerjalan}
+                                                >
+                                                    <RotateCcw />
+                                                    Pulihkan
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                    title="Hapus cadangan"
+                                                    aria-label="Hapus cadangan"
+                                                    onClick={() => setKonfirmasi({ aksi: 'hapus', nama: backup.nama })}
+                                                >
+                                                    <Trash2 />
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </CardContent>
+                </Card>
+
                 <div className="grid gap-4 lg:grid-cols-2">
                     <Card>
                         <CardHeader>
@@ -541,6 +700,21 @@ export default function Index({ info, status: statusAwal, bisa_update }: Props) 
                         )}
                     </CardContent>
                 </Card>
+
+                <ConfirmDialog
+                    open={konfirmasi !== null}
+                    onOpenChange={(open) => {
+                        if (!open) setKonfirmasi(null);
+                    }}
+                    onConfirm={jalankanKonfirmasi}
+                    title={konfirmasi?.aksi === 'pulihkan' ? 'Pulihkan Database' : 'Hapus Cadangan'}
+                    description={
+                        konfirmasi?.aksi === 'pulihkan'
+                            ? `Seluruh data saat ini akan diganti dengan isi cadangan ${konfirmasi.nama}. Cadangan pengaman akan dibuat otomatis sebelum pemulihan. Lanjutkan?`
+                            : `Cadangan ${konfirmasi?.nama ?? ''} akan dihapus permanen. Lanjutkan?`
+                    }
+                    confirmLabel={konfirmasi?.aksi === 'pulihkan' ? 'Pulihkan' : 'Hapus'}
+                />
             </div>
         </>
     );

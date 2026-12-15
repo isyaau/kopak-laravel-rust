@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    atk, auth, barang_pengadaan, barang_vendor, divisi, kategori, laporan, mutasi_barang, pembaruan, pembelian,
+    atk, auth, backup, barang_pengadaan, barang_vendor, divisi, kategori, laporan, mutasi_barang, pembaruan, pembelian,
     penerima, pengadaan, pengiriman_retur, permintaan, profile, settings_pengadaan, spk, supplier_pengadaan, suppliers,
     user_pengadaan, welcome,
 };
@@ -195,6 +195,10 @@ fn app_routes(route: &mut Router) {
     route.get("/pembaruan", pembaruan::index);
     route.post("/pembaruan/jalankan", pembaruan::jalankan);
     route.get("/pembaruan/status", pembaruan::status);
+    route.post("/pembaruan/backup", backup::store);
+    route.get("/pembaruan/backup/{nama}/unduh", backup::download);
+    route.post("/pembaruan/backup/{nama}/pulihkan", backup::restore);
+    route.delete("/pembaruan/backup/{nama}", backup::destroy);
 
     // Auth
     route.post("/logout", auth::logout);

@@ -80,6 +80,46 @@ async fn regular_users_cannot_start_an_update(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
+async fn regular_users_cannot_manage_database_backups(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let nama = "manual-20261215-120000.dump";
+
+    app.post("/pembaruan/backup").acting_as(&user).await.assert_forbidden();
+    app.get(format!("/pembaruan/backup/{nama}/unduh"))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+    app.post(format!("/pembaruan/backup/{nama}/pulihkan"))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+    app.delete(format!("/pembaruan/backup/{nama}"))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_update_page_lists_database_backups(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let _http = client::fake().with(
+        "api.github.com/repos/isyaau/kopak-laravel-rust/releases/latest",
+        json!({ "tag_name": "v9.9.9" }),
+    );
+
+    app.get("/pembaruan")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Pembaruan/Index")
+        .has("backups");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_update_status_endpoint_returns_json(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
 

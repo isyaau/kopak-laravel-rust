@@ -230,7 +230,7 @@ async fn periksa_pembaruan() -> UpdateInfo {
     }
 }
 
-fn boleh_update(user: &User) -> bool {
+pub(crate) fn boleh_update(user: &User) -> bool {
     let admin = std::env::var("UPDATE_ADMIN_EMAIL").unwrap_or_else(|_| ADMIN_BAWAAN.to_string());
 
     user.email.eq_ignore_ascii_case(admin.trim())
@@ -244,14 +244,14 @@ fn status_path() -> PathBuf {
         .join("pembaruan-status.json")
 }
 
-fn baca_status() -> UpdateStatus {
+pub(crate) fn baca_status() -> UpdateStatus {
     std::fs::read_to_string(status_path())
         .ok()
         .and_then(|isi| serde_json::from_str(isi.trim_start_matches('\u{feff}')).ok())
         .unwrap_or_default()
 }
 
-fn tulis_status(status: &UpdateStatus) -> std::io::Result<()> {
+pub(crate) fn tulis_status(status: &UpdateStatus) -> std::io::Result<()> {
     let path = status_path();
 
     if let Some(parent) = path.parent() {
@@ -271,7 +271,12 @@ fn buka_log(root: &std::path::Path) -> std::io::Result<std::fs::File> {
         .open(dir.join("pembaruan-spawn.log"))
 }
 
-fn perintah_skrip(root: &std::path::Path, skrip: &std::path::Path, exe: &std::path::Path) -> Command {
+fn perintah_skrip(
+    root: &std::path::Path,
+    skrip: &std::path::Path,
+    exe: &std::path::Path,
+    restore: Option<&std::path::Path>,
+) -> Command {
     let mut command = Command::new("powershell");
 
     command
@@ -291,15 +296,26 @@ fn perintah_skrip(root: &std::path::Path, skrip: &std::path::Path, exe: &std::pa
         .current_dir(root)
         .stdin(Stdio::null());
 
+    if let Some(berkas) = restore {
+        command.arg("-RestorePath").arg(berkas);
+    }
+
     command
 }
 
-fn jalankan_lewat_wmi(root: &std::path::Path, skrip: &std::path::Path, exe: &std::path::Path) -> std::io::Result<bool> {
+fn jalankan_lewat_wmi(
+    root: &std::path::Path,
+    skrip: &std::path::Path,
+    exe: &std::path::Path,
+    restore: Option<&std::path::Path>,
+) -> std::io::Result<bool> {
     // WMI membuat proses di luar job proses server, sehingga pembaruan tetap hidup
     // ketika server dihentikan sementara untuk dibangun ulang.
     let helper = r#"
 $ErrorActionPreference = 'Stop'
-$cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $env:KOPINKA_SKRIP + '" -ProjectDir "' + $env:KOPINKA_ROOT + '" -ServerPid ' + $env:KOPINKA_PID + ' -ExePath "' + $env:KOPINKA_EXE + '" -StatusPath "' + $env:KOPINKA_STATUS + '"'
+$tambahan = ''
+if ($env:KOPINKA_RESTORE) { $tambahan = ' -RestorePath "' + $env:KOPINKA_RESTORE + '"' }
+$cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $env:KOPINKA_SKRIP + '" -ProjectDir "' + $env:KOPINKA_ROOT + '" -ServerPid ' + $env:KOPINKA_PID + ' -ExePath "' + $env:KOPINKA_EXE + '" -StatusPath "' + $env:KOPINKA_STATUS + '"' + $tambahan
 $hasil = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; CurrentDirectory = $env:KOPINKA_ROOT }
 if ($hasil.ReturnValue -ne 0) { exit 1 }
 "#;
@@ -314,6 +330,12 @@ if ($hasil.ReturnValue -ne 0) { exit 1 }
         .env("KOPINKA_PID", std::process::id().to_string())
         .env("KOPINKA_EXE", exe)
         .env("KOPINKA_STATUS", status_path())
+        .env(
+            "KOPINKA_RESTORE",
+            restore
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        )
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log.try_clone()?))
@@ -329,7 +351,7 @@ if ($hasil.ReturnValue -ne 0) { exit 1 }
     Ok(command.status()?.success())
 }
 
-fn jalankan_skrip_update() -> std::io::Result<()> {
+pub(crate) fn jalankan_skrip_update(restore: Option<&std::path::Path>) -> std::io::Result<()> {
     let root = std::env::current_dir()?;
     let skrip = root.join("scripts").join("pembaruan.ps1");
     let exe = std::env::current_exe()?;
@@ -342,17 +364,17 @@ fn jalankan_skrip_update() -> std::io::Result<()> {
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 
         let log = buka_log(&root)?;
-        let mut langsung = perintah_skrip(&root, &skrip, &exe);
+        let mut langsung = perintah_skrip(&root, &skrip, &exe, restore);
 
         langsung.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
         langsung.creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
 
-        if langsung.spawn().is_ok() || jalankan_lewat_wmi(&root, &skrip, &exe).unwrap_or(false) {
+        if langsung.spawn().is_ok() || jalankan_lewat_wmi(&root, &skrip, &exe, restore).unwrap_or(false) {
             return Ok(());
         }
 
         let log = buka_log(&root)?;
-        let mut cadangan = perintah_skrip(&root, &skrip, &exe);
+        let mut cadangan = perintah_skrip(&root, &skrip, &exe, restore);
 
         cadangan.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
         cadangan.creation_flags(CREATE_NO_WINDOW);
@@ -362,7 +384,7 @@ fn jalankan_skrip_update() -> std::io::Result<()> {
     #[cfg(not(windows))]
     {
         let log = buka_log(&root)?;
-        let mut command = perintah_skrip(&root, &skrip, &exe);
+        let mut command = perintah_skrip(&root, &skrip, &exe, restore);
 
         command.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
         command.spawn()?;
@@ -371,7 +393,7 @@ fn jalankan_skrip_update() -> std::io::Result<()> {
     Ok(())
 }
 
-fn proses_masih_segar() -> bool {
+pub(crate) fn proses_masih_segar() -> bool {
     std::fs::metadata(status_path())
         .and_then(|metadata| metadata.modified())
         .map(|modified| {
@@ -406,6 +428,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> Page {
             info => periksa_pembaruan().await,
             status => status_terkini(),
             bisa_update => boleh_update(&user),
+            backups => crate::http::handlers::backup::daftar(),
         },
     )
 }
@@ -431,7 +454,7 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
         error: None,
     };
 
-    if let Err(pesan) = tulis_status(&awal).and_then(|_| jalankan_skrip_update()) {
+    if let Err(pesan) = tulis_status(&awal).and_then(|_| jalankan_skrip_update(None)) {
         let gagal = UpdateStatus {
             state: "failed".to_string(),
             step: "Pembaruan gagal dimulai".to_string(),

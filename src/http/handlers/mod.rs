@@ -1,5 +1,6 @@
 pub mod atk;
 pub mod auth;
+pub mod backup;
 pub mod barang_pengadaan;
 pub mod barang_vendor;
 pub mod divisi;

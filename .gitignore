@@ -16,6 +16,7 @@
 /public/build
 /public/hot
 /storage/framework/sessions/
+/storage/backups/
 /storage/logs/*.json
 /storage/logs/*.log
 /target

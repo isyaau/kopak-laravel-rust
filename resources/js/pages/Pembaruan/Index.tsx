@@ -371,10 +371,10 @@ export default function Index({ info, status: statusAwal, bisa_update }: Props) 
                                     {status === 'error'
                                         ? info.error
                                         : status === 'update'
-                                          ? 'Versi baru sudah tersedia di GitHub. Ikuti panduan di bawah untuk memperbarui dengan aman.'
+                                          ? 'Versi baru sudah tersedia. Klik Update Sekarang untuk memasangnya secara otomatis.'
                                           : status === 'latest'
                                             ? 'Tidak ada versi baru yang perlu dipasang saat ini.'
-                                            : 'Repositori belum memiliki rilis atau tag. Jika repositori bersifat privat, atur GITHUB_TOKEN pada server agar pembaruan dapat diperiksa.'}
+                                            : 'Repositori belum memiliki rilis atau tag yang bisa dibandingkan. Pembaruan satu klik tetap bisa dijalankan. Jika repositori bersifat privat, atur GITHUB_TOKEN pada server agar versi terbaru dapat diperiksa otomatis.'}
                                 </p>
                             </div>
                         </div>

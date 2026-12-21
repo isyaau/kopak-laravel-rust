@@ -4,6 +4,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     AlertTriangle,
     CheckCircle2,
+    ClipboardCheck,
     History,
     Loader2,
     Pencil,
@@ -222,6 +223,12 @@ export default function Index({ rows, orphans, ringkasan }: Props) {
                         <Link href="/mutasi-barang">
                             <History />
                             Lihat Mutasi
+                        </Link>
+                    </Button>
+                    <Button asChild variant="outline">
+                        <Link href="/stok-opname">
+                            <ClipboardCheck />
+                            Stok Opname
                         </Link>
                     </Button>
                     <Button

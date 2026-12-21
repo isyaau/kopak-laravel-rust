@@ -20,6 +20,7 @@ pub mod profile;
 pub mod settings_pengadaan;
 pub mod spk;
 pub mod stok;
+pub mod stok_opname;
 pub mod supplier_pengadaan;
 pub mod suppliers;
 pub mod user_pengadaan;

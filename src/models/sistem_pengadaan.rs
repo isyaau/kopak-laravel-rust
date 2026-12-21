@@ -115,6 +115,31 @@ pub struct MutasiBarang {
     pub keterangan: Option<String>,
 }
 
+#[model(table = "stok_opname")]
+pub struct StokOpname {
+    pub id: u64,
+    pub tanggal: String,
+    pub petugas: String,
+    pub catatan: Option<String>,
+    pub jumlah_item: i64,
+    pub total_selisih: i64,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+#[model(table = "stok_opname_item")]
+pub struct StokOpnameItem {
+    pub id: u64,
+    pub id_stok_opname: u64,
+    pub kode_barang: String,
+    pub nama_barang: String,
+    pub satuan: String,
+    pub stok_sistem: i64,
+    pub stok_fisik: i64,
+    pub selisih: i64,
+    pub keterangan: Option<String>,
+}
+
 #[model(table = "pembelian")]
 pub struct Pembelian {
     pub id: u64,

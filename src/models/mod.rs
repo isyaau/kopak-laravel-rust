@@ -10,6 +10,7 @@ pub use sistem_pengadaan::{
     BarangPengadaan, BarangPengadaanFactory, BarangPermintaan, BarangPermintaanFactory, BarangVendor,
     BarangVendorFactory, DetailBarangPermintaan, DetailPembelian, DetailPengiriman, DetailRetur, Divisi, DivisiFactory,
     Kategori, KategoriFactory, MutasiBarang, Pembelian, PengirimanBarang, ReturBarang, Settings, Spk, SpkFactory,
-    SupplierPengadaan, SupplierPengadaanFactory, SyaratPo, UserPengadaan, UserPengadaanFactory,
+    StokOpname, StokOpnameItem, SupplierPengadaan, SupplierPengadaanFactory, SyaratPo, UserPengadaan,
+    UserPengadaanFactory,
 };
 pub use user::{User, UserFactory};

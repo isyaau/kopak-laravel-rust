@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     atk, audit_stok, auth, backup, barang_pengadaan, barang_vendor, divisi, kategori, laporan, mutasi_barang,
     pembaruan, pembelian, penerima, pengadaan, pengiriman_retur, permintaan, profile, settings_pengadaan, spk,
-    supplier_pengadaan, suppliers, user_pengadaan, welcome,
+    stok_opname, supplier_pengadaan, suppliers, user_pengadaan, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -88,6 +88,12 @@ fn app_routes(route: &mut Router) {
     route.post("/audit-stok/{barang_vendor}/perbaiki", audit_stok::perbaiki);
     route.post("/audit-stok/{barang_vendor}/koreksi", audit_stok::koreksi);
     route.delete("/audit-stok/mutasi/{mutasi_barang}", audit_stok::destroy_mutasi);
+
+    // Stok Opname
+    route.get("/stok-opname", stok_opname::index);
+    route.get("/stok-opname/create", stok_opname::create);
+    route.post("/stok-opname", stok_opname::store);
+    route.get("/stok-opname/{stok_opname}", stok_opname::show);
 
     // SPK
     route.get("/spk", spk::index);

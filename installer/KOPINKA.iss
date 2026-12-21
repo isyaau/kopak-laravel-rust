@@ -28,8 +28,8 @@ WizardStyle=modern
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-SetupIconFile=..\public\favicon.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=..\public\images\kopinka.ico
+UninstallDisplayIcon={app}\public\images\kopinka.ico
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
@@ -45,8 +45,8 @@ Name: "desktopicon"; Description: "Buat ikon KOPINKA di Desktop"; GroupDescripti
 
 [Files]
 Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\public\build\*"; DestDir: "{app}\public\build"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\public\favicon.ico"; DestDir: "{app}\public"; Flags: ignoreversion
+Source: "..\target\release\kopinka-launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\public\*"; DestDir: "{app}\public"; Excludes: "hot"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\resources\views\app.html"; DestDir: "{app}\resources\views"; Flags: ignoreversion
 Source: "..\scripts\pembaruan.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "setup\*"; DestDir: "{app}\installer"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -55,10 +55,10 @@ Source: "stage\runtime\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "stage\pgsql\*"; DestDir: "{app}\pgsql"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\KOPINKA"; Filename: "{#MyAppURL}"
+Name: "{group}\KOPINKA"; Filename: "{app}\kopinka-launcher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\public\images\kopinka.ico"
 Name: "{group}\Folder Data KOPINKA"; Filename: "{commonappdata}\KOPINKA"
 Name: "{group}\Hapus KOPINKA"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\KOPINKA"; Filename: "{#MyAppURL}"; Tasks: desktopicon
+Name: "{autodesktop}\KOPINKA"; Filename: "{app}\kopinka-launcher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\public\images\kopinka.ico"; Tasks: desktopicon
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\uninstall.ps1"" -AppDir ""{app}"" -DataDir ""{commonappdata}\KOPINKA"""; Flags: runhidden waituntilterminated; Check: HapusData; RunOnceId: "HapusData"

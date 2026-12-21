@@ -206,6 +206,50 @@ async fn quick_add_vendor_utama_links_to_pengadaan_and_blocks_duplicate(app: App
         .await
         .assert_unprocessable();
 
+    app.post("/barang-vendor/cepat")
+        .acting_as(&user)
+        .from("/pembelian/create")
+        .json(json!({
+            "kode_barang_kontrak": "KTR-D",
+            "nama_barang": "Vendor D Alternatif",
+            "satuan": "buah",
+            "stok": 2,
+            "status_barang": "Alternatif",
+            "keterangan": null
+        }))
+        .await
+        .assert_redirect_back();
+
+    app.post("/barang-vendor/cepat")
+        .acting_as(&user)
+        .from("/pembelian/create")
+        .json(json!({
+            "kode_barang_kontrak": "KTR-D",
+            "nama_barang": "Vendor D Varian",
+            "satuan": "buah",
+            "stok": 1,
+            "status_barang": "Varian",
+            "keterangan": null
+        }))
+        .await
+        .assert_redirect_back();
+
+    let alternatif = BarangVendor::query()
+        .filter(laravel::db::col("kode_barang_kontrak").eq("KTR-D"))
+        .filter(laravel::db::col("status_barang").eq("Alternatif"))
+        .first()
+        .await?
+        .expect("vendor alternatif dibuat");
+    assert_eq!(alternatif.nama_barang, "Vendor D Alternatif");
+
+    let varian = BarangVendor::query()
+        .filter(laravel::db::col("kode_barang_kontrak").eq("KTR-D"))
+        .filter(laravel::db::col("status_barang").eq("Varian"))
+        .first()
+        .await?
+        .expect("vendor varian dibuat");
+    assert_eq!(varian.nama_barang, "Vendor D Varian");
+
     Ok(())
 }
 

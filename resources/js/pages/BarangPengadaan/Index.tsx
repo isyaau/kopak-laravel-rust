@@ -82,18 +82,13 @@ const importGuide: ImportGuide = {
             description: 'Angka saja tanpa “Rp”, titik, atau koma.',
             example: '25000',
         },
-        {
-            name: 'Harga Max Pengadaan',
-            required: true,
-            description: 'Angka saja tanpa “Rp”, titik, atau koma.',
-            example: '30000',
-        },
     ],
     tips: [
         'Gunakan sheet pertama dan jangan mengubah baris header.',
         'Baris yang kolom Kode Barang dan Nama Barang-nya kosong akan dilewati.',
         'Jika ada baris bermasalah, import berhenti di baris tersebut dan pesan menyebutkan nomor barisnya.',
         'Pastikan kategori dan SPK sudah dibuat sebelum import.',
+        'Harga Max Pengadaan dihitung otomatis oleh sistem (Harga Kontrak × 100 / 112), tidak perlu diisi di template.',
     ],
 };
 

@@ -124,9 +124,11 @@ export default function Form({ barang, barang_pengadaan }: Props) {
                                     >
                                         <option value="Utama">Utama</option>
                                         <option value="Alternatif">Alternatif</option>
+                                        <option value="Varian">Varian</option>
                                     </select>
                                     <p className="mt-1 text-xs text-muted-foreground">
-                                        Satu barang pengadaan hanya boleh memiliki satu barang vendor Utama.
+                                        Satu barang pengadaan hanya boleh memiliki satu barang vendor Utama. Status
+                                        Alternatif atau Varian boleh lebih dari satu.
                                     </p>
                                 </div>
                             </div>

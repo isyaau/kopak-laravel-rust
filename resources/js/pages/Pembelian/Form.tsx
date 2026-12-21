@@ -130,11 +130,14 @@ export default function Form({
     const isEditing = Boolean(pembelian.id);
     const [multiVendor, setMultiVendor] = React.useState(false);
     const isMultiVendor = multiVendor && !isEditing;
-    const [vendorModal, setVendorModal] = React.useState<{ kode: string; nama: string } | null>(null);
+    const [vendorModal, setVendorModal] = React.useState<{ kode: string; nama: string; hasUtama: boolean } | null>(
+        null,
+    );
     const [vendorForm, setVendorForm] = React.useState({
         nama_barang: '',
         satuan: '',
         stok: 0,
+        status_barang: 'Utama',
         keterangan: '',
     });
     const [vendorProcessing, setVendorProcessing] = React.useState(false);
@@ -363,20 +366,23 @@ export default function Form({
 
     const bukaTambahVendor = (kode: string) => {
         const pengadaan = barang_pengadaan.find((item) => item.kode_barang === kode);
+        const hasUtama = Boolean(vendorUtamaUntuk(kode));
         setVendorForm({
             nama_barang: pengadaan?.nama_barang ?? '',
             satuan: pengadaan?.satuan ?? '',
             stok: 0,
+            status_barang: hasUtama ? 'Alternatif' : 'Utama',
             keterangan: '',
         });
         setVendorError(null);
-        setVendorModal({ kode, nama: pengadaan?.nama_barang ?? kode });
+        setVendorModal({ kode, nama: pengadaan?.nama_barang ?? kode, hasUtama });
     };
 
     const simpanVendor = (e: React.FormEvent) => {
         e.preventDefault();
         if (!vendorModal) return;
 
+        const statusBarang = vendorForm.status_barang;
         setVendorError(null);
         router.post(
             '/barang-vendor/cepat',
@@ -385,6 +391,7 @@ export default function Form({
                 nama_barang: vendorForm.nama_barang,
                 satuan: vendorForm.satuan,
                 stok: Number(vendorForm.stok) || 0,
+                status_barang: statusBarang,
                 keterangan: vendorForm.keterangan.trim() || null,
             },
             {
@@ -394,11 +401,14 @@ export default function Form({
                 onFinish: () => setVendorProcessing(false),
                 onSuccess: (page) => {
                     const daftarBarang = (page.props.barang as Barang[] | undefined) ?? [];
-                    const vendor = daftarBarang.find(
-                        (item) => item.kode_barang_kontrak === vendorModal.kode && item.status_barang === 'Utama',
-                    );
+                    const vendor = daftarBarang
+                        .filter(
+                            (item) =>
+                                item.kode_barang_kontrak === vendorModal.kode && item.status_barang === statusBarang,
+                        )
+                        .sort((a, b) => b.id - a.id)[0];
 
-                    if (vendor) {
+                    if (vendor && statusBarang === 'Utama') {
                         setData(
                             'items',
                             data.items.map((item) =>
@@ -416,7 +426,7 @@ export default function Form({
                     }
 
                     setVendorModal(null);
-                    toast.success('Barang vendor utama berhasil ditambahkan.');
+                    toast.success(`Barang vendor ${statusBarang.toLowerCase()} berhasil ditambahkan.`);
                 },
                 onError: (errors) => {
                     setVendorError(Object.values(errors)[0] ?? 'Gagal menambahkan barang vendor.');
@@ -758,6 +768,17 @@ export default function Form({
                                                                 ? ` - ${vendorUntukItem(item)?.nama_barang}`
                                                                 : ''}
                                                         </p>
+                                                        {item.id_barang_kontrak && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => bukaTambahVendor(item.id_barang_kontrak)}
+                                                                className="mt-1 text-[11px] font-medium text-primary underline-offset-2 hover:underline"
+                                                            >
+                                                                {vendorUtamaUntuk(item.id_barang_kontrak)
+                                                                    ? 'Tambah vendor Alternatif / Varian'
+                                                                    : 'Tambah barang vendor'}
+                                                            </button>
+                                                        )}
                                                     </TableCell>
                                                     <TableCell className="text-right text-sm tabular-nums text-muted-foreground">
                                                         {item.stok}
@@ -959,13 +980,19 @@ export default function Form({
                 <DialogContent className="sm:max-w-lg">
                     <form onSubmit={simpanVendor}>
                         <DialogHeader>
-                            <DialogTitle>Tambah Barang Vendor Utama</DialogTitle>
+                            <DialogTitle>
+                                {vendorModal?.hasUtama
+                                    ? 'Tambah Barang Vendor Alternatif / Varian'
+                                    : 'Tambah Barang Vendor Utama'}
+                            </DialogTitle>
                             <DialogDescription>
                                 Barang pengadaan{' '}
                                 <span className="font-medium text-foreground">
                                     {vendorModal?.kode} - {vendorModal?.nama}
                                 </span>{' '}
-                                belum memiliki barang vendor Utama. Lengkapi data vendor berikut.
+                                {vendorModal?.hasUtama
+                                    ? 'sudah memiliki barang vendor Utama. Tambahkan vendor Alternatif atau Varian sesuai kebutuhan.'
+                                    : 'belum memiliki barang vendor Utama. Lengkapi data vendor berikut.'}
                             </DialogDescription>
                         </DialogHeader>
                         <div className="space-y-4 py-4">
@@ -1011,6 +1038,25 @@ export default function Form({
                                         className={inputClass}
                                     />
                                 </div>
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm font-medium text-foreground">Status *</label>
+                                <select
+                                    value={vendorForm.status_barang}
+                                    onChange={(e) =>
+                                        setVendorForm((current) => ({ ...current, status_barang: e.target.value }))
+                                    }
+                                    className={inputClass}
+                                    required
+                                >
+                                    {!vendorModal?.hasUtama && <option value="Utama">Utama</option>}
+                                    <option value="Alternatif">Alternatif</option>
+                                    <option value="Varian">Varian</option>
+                                </select>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Pembelian memakai vendor Utama secara otomatis. Alternatif atau Varian dapat
+                                    ditambahkan meskipun vendor Utama sudah ada.
+                                </p>
                             </div>
                             <div>
                                 <label className="mb-1 block text-sm font-medium text-foreground">Keterangan</label>

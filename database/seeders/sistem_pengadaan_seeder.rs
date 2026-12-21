@@ -136,15 +136,15 @@ pub async fn sistem_pengadaan() -> laravel::Result<()> {
             .map(|spk| spk.id)
             .collect();
 
-        for (index, (kode, nama, satuan, hk, hmp)) in [
-            ("BP-001", "Kertas A4 70gsm", "rim", 50000, 60000),
-            ("BP-002", "Pulpen Stabilo", "buah", 8000, 10000),
-            ("BP-003", "Spidol Whiteboard", "buah", 25000, 30000),
-            ("BP-004", "Buku Tulis 200", "pisi", 15000, 20000),
-            ("BP-005", "Stapler Besar", "buah", 75000, 90000),
-            ("BP-006", "Map Kancing", "buah", 18000, 22000),
-            ("BP-007", "Lem Kertas", "buah", 12000, 15000),
-            ("BP-008", "Papan Tulis", "lembar", 350000, 400000),
+        for (index, (kode, nama, satuan, hk)) in [
+            ("BP-001", "Kertas A4 70gsm", "rim", 50000),
+            ("BP-002", "Pulpen Stabilo", "buah", 8000),
+            ("BP-003", "Spidol Whiteboard", "buah", 25000),
+            ("BP-004", "Buku Tulis 200", "pisi", 15000),
+            ("BP-005", "Stapler Besar", "buah", 75000),
+            ("BP-006", "Map Kancing", "buah", 18000),
+            ("BP-007", "Lem Kertas", "buah", 12000),
+            ("BP-008", "Papan Tulis", "lembar", 350000),
         ]
         .into_iter()
         .enumerate()
@@ -153,6 +153,7 @@ pub async fn sistem_pengadaan() -> laravel::Result<()> {
             let kategori_slot = [0usize, 1, 1, 0, 2, 2, 2, 3][index];
             // SPK-001 untuk barang ATK, SPK-002 untuk perabot kantor.
             let spk_slot = if index < 7 { 0usize } else { 1 };
+            let hmp = (hk as i128 * 100 / 112) as i64;
 
             create!(BarangPengadaan {
                 kode_barang: kode.to_string(),

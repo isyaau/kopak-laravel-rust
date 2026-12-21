@@ -38,7 +38,7 @@ const importGuide: ImportGuide = {
         {
             name: 'Status Barang',
             required: true,
-            description: 'Isi “Utama” atau “Alternatif”.',
+            description: 'Isi “Utama”, “Alternatif”, atau “Varian”.',
             example: 'Utama',
         },
         {
@@ -51,7 +51,8 @@ const importGuide: ImportGuide = {
     tips: [
         'Baris yang kolom Nama Barang-nya kosong akan dilewati.',
         'Kode Barang (BV-xxx) dibuat otomatis oleh sistem.',
-        'Status Barang selain “Utama” atau “Alternatif” akan menolak import.',
+        'Status Barang selain “Utama”, “Alternatif”, atau “Varian” akan menolak import.',
+        'Satu barang pengadaan hanya boleh memiliki satu barang vendor Utama.',
     ],
 };
 

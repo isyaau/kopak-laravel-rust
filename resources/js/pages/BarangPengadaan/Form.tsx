@@ -42,6 +42,16 @@ export default function Form({ barang_pengadaan, kategori, spk }: Props) {
         harga_max_pengadaan: barang_pengadaan.harga_max_pengadaan ?? 0,
     });
 
+    const hitungHargaMax = (hargaKontrak: number) => Math.floor((Number(hargaKontrak || 0) * 100) / 112);
+
+    const ubahHargaKontrak = (value: number) => {
+        setData((current) => ({
+            ...current,
+            harga_kontrak: value,
+            harga_max_pengadaan: hitungHargaMax(value),
+        }));
+    };
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (barang_pengadaan.id) {
@@ -156,23 +166,24 @@ export default function Form({ barang_pengadaan, kategori, spk }: Props) {
                                         type="number"
                                         min="0"
                                         value={data.harga_kontrak}
-                                        onChange={(e) => setData('harga_kontrak', Number(e.target.value))}
+                                        onChange={(e) => ubahHargaKontrak(Number(e.target.value))}
                                         className={inputClass}
                                         required
                                     />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-foreground mb-1">
-                                        Harga Max Pengadaan *
+                                        Harga Max Pengadaan (otomatis)
                                     </label>
                                     <input
                                         type="number"
-                                        min="0"
                                         value={data.harga_max_pengadaan}
-                                        onChange={(e) => setData('harga_max_pengadaan', Number(e.target.value))}
-                                        className={inputClass}
-                                        required
+                                        readOnly
+                                        className={`${inputClass} bg-muted text-muted-foreground`}
                                     />
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Dihitung otomatis: Harga Kontrak × 100 / 112.
+                                    </p>
                                 </div>
                             </div>
                             <div>

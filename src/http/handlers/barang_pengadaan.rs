@@ -8,7 +8,7 @@ use laravel::prelude::*;
 use crate::http::handlers::excel;
 use crate::models::{BarangPengadaan, Kategori, Spk};
 
-const HEADERS: [&str; 8] = [
+const EXPORT_HEADERS: [&str; 8] = [
     "Kode Barang",
     "Kategori",
     "Kode SPK",
@@ -18,6 +18,21 @@ const HEADERS: [&str; 8] = [
     "Harga Kontrak",
     "Harga Max Pengadaan",
 ];
+
+const TEMPLATE_HEADERS: [&str; 7] = [
+    "Kode Barang",
+    "Kategori",
+    "Kode SPK",
+    "Jenis Barang",
+    "Nama Barang",
+    "Satuan",
+    "Harga Kontrak",
+];
+
+/// Harga Max Pengadaan = Harga Kontrak * 100 / 112, dibulatkan ke bawah ke rupiah penuh.
+fn hitung_harga_max(harga_kontrak: i64) -> i64 {
+    ((harga_kontrak as i128 * 100) / 112) as i64
+}
 
 #[laravel::input(fills = BarangPengadaan)]
 #[validate(authenticated)]
@@ -35,8 +50,6 @@ pub struct NewBarangPengadaan {
     pub satuan: String,
     #[validate(required)]
     pub harga_kontrak: i64,
-    #[validate(required)]
-    pub harga_max_pengadaan: i64,
 }
 
 #[laravel::query]
@@ -106,7 +119,13 @@ pub async fn create() -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(input): Valid<NewBarangPengadaan>) -> laravel::Result<Redirect> {
-    create!(BarangPengadaan { ..input }).await?;
+    let harga_max_pengadaan = hitung_harga_max(input.harga_kontrak);
+
+    create!(BarangPengadaan {
+        harga_max_pengadaan,
+        ..input
+    })
+    .await?;
 
     inertia::flash("toast", "Barang pengadaan berhasil ditambahkan.")?;
 
@@ -127,7 +146,13 @@ pub async fn update(
     mut barang_pengadaan: BarangPengadaan,
     Valid(input): Valid<NewBarangPengadaan>,
 ) -> laravel::Result<Redirect> {
-    laravel::model::update!(barang_pengadaan { ..input }).await?;
+    let harga_max_pengadaan = hitung_harga_max(input.harga_kontrak);
+
+    laravel::model::update!(barang_pengadaan {
+        harga_max_pengadaan,
+        ..input
+    })
+    .await?;
 
     inertia::flash("toast", "Barang pengadaan berhasil diperbarui.")?;
 
@@ -174,13 +199,13 @@ pub async fn export() -> laravel::Result<Download> {
         })
         .collect::<Vec<_>>();
 
-    let bytes = excel::export("Barang Pengadaan", &HEADERS, &rows)?;
+    let bytes = excel::export("Barang Pengadaan", &EXPORT_HEADERS, &rows)?;
 
     Ok(Download::new("data-barang-pengadaan.xlsx", bytes))
 }
 
 pub async fn template() -> laravel::Result<Download> {
-    let bytes = excel::export("Template Barang Pengadaan", &HEADERS, &[])?;
+    let bytes = excel::export("Template Barang Pengadaan", &TEMPLATE_HEADERS, &[])?;
 
     Ok(Download::new("template-import-barang-pengadaan.xlsx", bytes))
 }
@@ -218,9 +243,6 @@ async fn import_rows(bytes: &[u8]) -> Result<usize, String> {
     let harga_kontrak = sheet
         .column("Harga Kontrak")
         .ok_or("Kolom \"Harga Kontrak\" tidak ditemukan.")?;
-    let harga_max = sheet
-        .column("Harga Max Pengadaan")
-        .ok_or("Kolom \"Harga Max Pengadaan\" tidak ditemukan.")?;
 
     let mut kategori_by_key: HashMap<String, u64> = HashMap::new();
     for item in Kategori::query().get().await.map_err(|error| error.to_string())? {
@@ -269,7 +291,7 @@ async fn import_rows(bytes: &[u8]) -> Result<usize, String> {
         };
 
         let harga_kontrak = parse_money(&sheet.value(row, Some(harga_kontrak)), row_number, "Harga Kontrak")?;
-        let harga_max_pengadaan = parse_money(&sheet.value(row, Some(harga_max)), row_number, "Harga Max Pengadaan")?;
+        let harga_max_pengadaan = hitung_harga_max(harga_kontrak);
 
         create!(BarangPengadaan {
             kode_barang,

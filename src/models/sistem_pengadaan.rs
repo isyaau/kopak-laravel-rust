@@ -106,7 +106,6 @@ pub struct MutasiBarang {
     pub id: u64,
     pub timestamp: Timestamp,
     pub kode_barang: String,
-    pub kode_barang_kontrak: String,
     pub nama_barang: String,
     pub satuan: String,
     pub stok_awal: i64,

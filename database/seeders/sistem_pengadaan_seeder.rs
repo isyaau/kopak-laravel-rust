@@ -337,7 +337,6 @@ pub async fn sistem_pengadaan() -> laravel::Result<()> {
             create!(MutasiBarang {
                 timestamp: laravel::now(),
                 kode_barang: barang.kode_barang.clone(),
-                kode_barang_kontrak: "KTR-001".to_string(),
                 nama_barang: barang.nama_barang.clone(),
                 satuan: barang.satuan.clone(),
                 stok_awal: 0,

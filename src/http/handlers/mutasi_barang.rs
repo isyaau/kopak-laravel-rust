@@ -14,11 +14,7 @@ pub async fn index(Query(filters): Query<MutasiFilters>) -> laravel::Result<Page
     let mut query = MutasiBarang::query();
 
     if let Some(q) = filters.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
-        query = query.filter(
-            laravel::db::col("nama_barang").contains(q)
-                | laravel::db::col("kode_barang").contains(q)
-                | laravel::db::col("kode_barang_kontrak").contains(q),
-        );
+        query = query.filter(laravel::db::col("nama_barang").contains(q) | laravel::db::col("kode_barang").contains(q));
     }
 
     let per_page = filters.per_page.unwrap_or(20).clamp(5, 100);

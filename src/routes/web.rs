@@ -2,9 +2,9 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    atk, auth, backup, barang_pengadaan, barang_vendor, divisi, kategori, laporan, mutasi_barang, pembaruan, pembelian,
-    penerima, pengadaan, pengiriman_retur, permintaan, profile, settings_pengadaan, spk, supplier_pengadaan, suppliers,
-    user_pengadaan, welcome,
+    atk, audit_stok, auth, backup, barang_pengadaan, barang_vendor, divisi, kategori, laporan, mutasi_barang,
+    pembaruan, pembelian, penerima, pengadaan, pengiriman_retur, permintaan, profile, settings_pengadaan, spk,
+    supplier_pengadaan, suppliers, user_pengadaan, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -81,6 +81,13 @@ fn app_routes(route: &mut Router) {
     // Mutasi Barang
     route.get("/mutasi-barang", mutasi_barang::index);
     route.get("/mutasi-barang/{mutasi_barang}", mutasi_barang::show);
+
+    // Audit Stok & Mutasi
+    route.get("/audit-stok", audit_stok::index);
+    route.post("/audit-stok/perbaiki-semua", audit_stok::perbaiki_semua);
+    route.post("/audit-stok/{barang_vendor}/perbaiki", audit_stok::perbaiki);
+    route.post("/audit-stok/{barang_vendor}/koreksi", audit_stok::koreksi);
+    route.delete("/audit-stok/mutasi/{mutasi_barang}", audit_stok::destroy_mutasi);
 
     // SPK
     route.get("/spk", spk::index);

@@ -1,5 +1,7 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
+import { ShieldCheck } from 'lucide-react';
 
+import { Button } from '@/components/ui/button';
 import { DataTablePagination, type Paginator } from '@/components/ui/data-table-pagination';
 import { RowActions } from '@/components/ui/row-actions';
 import { TableSearch } from '@/components/ui/table-search';
@@ -9,7 +11,6 @@ interface MutasiBarang {
     id: number;
     timestamp: string;
     kode_barang: string;
-    kode_barang_kontrak: string;
     nama_barang: string;
     satuan: string;
     stok_awal: number;
@@ -25,7 +26,7 @@ interface Props {
 
 const headers = [
     'Timestamp',
-    'Kode Kontrak',
+    'Kode Barang',
     'Nama Barang',
     'Satuan',
     'Stok Awal',
@@ -39,8 +40,17 @@ export default function Index({ mutasi }: Props) {
     return (
         <div className="space-y-6">
             <Head title="Mutasi Barang" />
-            <div className="flex items-center justify-between gap-4">
-                <h1 className="text-2xl font-semibold tracking-tight">Mutasi Barang</h1>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-semibold tracking-tight">Mutasi Barang</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">Riwayat perubahan stok per barang vendor.</p>
+                </div>
+                <Button asChild variant="outline">
+                    <Link href="/audit-stok">
+                        <ShieldCheck />
+                        Audit Stok &amp; Mutasi
+                    </Link>
+                </Button>
             </div>
 
             <div className="rounded-xl border bg-card p-3 shadow-sm">
@@ -81,7 +91,7 @@ export default function Index({ mutasi }: Props) {
                                         <td className="px-3 py-2 text-sm whitespace-nowrap">
                                             {formatTime(item.timestamp)}
                                         </td>
-                                        <td className="px-3 py-2 text-sm">{item.kode_barang_kontrak}</td>
+                                        <td className="px-3 py-2 text-sm font-medium">{item.kode_barang}</td>
                                         <td className="px-3 py-2 text-sm">{item.nama_barang}</td>
                                         <td className="px-3 py-2 text-sm">{item.satuan}</td>
                                         <td className="px-3 py-2 text-sm tabular-nums font-medium text-slate-500 dark:text-slate-400">

@@ -8,7 +8,6 @@ interface MutasiBarang {
     id: number;
     timestamp: string;
     kode_barang: string;
-    kode_barang_kontrak: string;
     nama_barang: string;
     satuan: string;
     stok_awal: number;
@@ -25,7 +24,7 @@ interface Props {
 export default function Show({ mutasi_barang }: Props) {
     const fields = [
         { label: 'Timestamp', value: formatTime(mutasi_barang.timestamp) },
-        { label: 'Kode Kontrak', value: mutasi_barang.kode_barang_kontrak },
+        { label: 'Kode Barang', value: mutasi_barang.kode_barang },
         { label: 'Nama Barang', value: mutasi_barang.nama_barang },
         { label: 'Satuan', value: mutasi_barang.satuan },
         { label: 'Stok Awal', value: String(mutasi_barang.stok_awal) },

@@ -1,4 +1,5 @@
 pub mod atk;
+pub mod audit_stok;
 pub mod auth;
 pub mod backup;
 pub mod barang_pengadaan;

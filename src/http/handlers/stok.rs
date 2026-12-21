@@ -29,14 +29,12 @@ pub async fn apply(changes: Vec<Change>) -> laravel::Result<()> {
         laravel::model::update!(barang { stok: stok_akhir }).await?;
 
         let kode_barang = barang.kode_barang.clone();
-        let kode_barang_kontrak = barang.kode_barang_kontrak.clone().unwrap_or_default();
         let nama_barang = barang.nama_barang.clone();
         let satuan = barang.satuan.clone();
 
         create!(MutasiBarang {
             timestamp: laravel::now(),
             kode_barang,
-            kode_barang_kontrak,
             nama_barang,
             satuan,
             stok_awal,

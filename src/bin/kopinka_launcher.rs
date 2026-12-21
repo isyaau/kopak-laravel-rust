@@ -29,8 +29,8 @@ fn main() {
         }
     }
 
-    if let Some(browser) = cari_browser() {
-        if Command::new(&browser)
+    if let Some(browser) = cari_browser()
+        && Command::new(&browser)
             .arg(format!("--app={url}"))
             .arg("--window-size=1440,900")
             .stdin(Stdio::null())
@@ -38,9 +38,8 @@ fn main() {
             .stderr(Stdio::null())
             .spawn()
             .is_ok()
-        {
-            return;
-        }
+    {
+        return;
     }
 
     if buka_browser_default(&url).is_err() {
@@ -51,10 +50,10 @@ fn main() {
 fn baca_port() -> u16 {
     let mut kandidat: Vec<PathBuf> = Vec::new();
 
-    if let Ok(exe) = env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            kandidat.push(dir.join(".env"));
-        }
+    if let Ok(exe) = env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        kandidat.push(dir.join(".env"));
     }
 
     if let Ok(cwd) = env::current_dir() {
@@ -70,10 +69,10 @@ fn baca_port() -> u16 {
 
                 if kunci.trim() == "SERVER_PORT" {
                     let nilai = nilai.trim().trim_matches('"').trim_matches('\'');
-                    if let Ok(port) = nilai.parse::<u16>() {
-                        if port > 0 {
-                            return port;
-                        }
+                    if let Ok(port) = nilai.parse::<u16>()
+                        && port > 0
+                    {
+                        return port;
                     }
                 }
             }
@@ -104,10 +103,10 @@ fn cari_browser() -> Option<PathBuf> {
     let mut akar: Vec<PathBuf> = Vec::new();
 
     for nama in ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"] {
-        if let Ok(nilai) = env::var(nama) {
-            if !nilai.trim().is_empty() {
-                akar.push(PathBuf::from(nilai));
-            }
+        if let Ok(nilai) = env::var(nama)
+            && !nilai.trim().is_empty()
+        {
+            akar.push(PathBuf::from(nilai));
         }
     }
 

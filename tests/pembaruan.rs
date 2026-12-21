@@ -1,5 +1,5 @@
 use app::models::User;
-use laravel::http::client;
+use laravel::http::client::{self, Attachment};
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -129,6 +129,14 @@ async fn regular_users_cannot_manage_database_backups(app: Application) -> larav
     let nama = "manual-20261215-120000.dump";
 
     app.post("/pembaruan/backup").acting_as(&user).await.assert_forbidden();
+    app.post("/pembaruan/backup/unggah")
+        .attach(
+            "backup",
+            Attachment::from_data([b"PGDMP".as_slice(), &[0u8; 2048]].concat(), "cadangan.dump"),
+        )
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
     app.get(format!("/pembaruan/backup/{nama}/unduh"))
         .acting_as(&user)
         .await

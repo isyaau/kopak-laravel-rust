@@ -2,9 +2,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use laravel::auth::Authenticated;
-use laravel::http::Download;
+use laravel::http::{Download, UploadedFile};
 use laravel::inertia;
 use laravel::prelude::*;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UnggahCadangan {
+    #[validate(required, extensions("dump"), min_kilobytes(1), max_kilobytes(524_288))]
+    pub backup: UploadedFile,
+}
 
 use crate::http::handlers::pembaruan::{self, UpdateStatus};
 use crate::models::User;
@@ -36,6 +43,8 @@ fn keterangan(nama: &str) -> &'static str {
         "Cadangan otomatis sebelum pembaruan"
     } else if nama.starts_with("sebelum-pulihkan") {
         "Cadangan pengaman sebelum pemulihan"
+    } else if nama.starts_with("unggahan") {
+        "Cadangan dari berkas yang diunggah"
     } else {
         "Cadangan manual"
     }
@@ -231,20 +240,18 @@ pub async fn download(
     Ok(Download::new(nama, bytes))
 }
 
-pub async fn restore(
-    Params(nama): Params<String>,
-    Authenticated(user): Authenticated<User>,
-) -> laravel::Result<Redirect> {
-    if !pembaruan::boleh_update(&user) {
-        laravel::abort!(403);
-    }
+async fn berkas_cadangan_valid(path: &Path) -> bool {
+    use tokio::io::AsyncReadExt;
 
-    let path = path_backup(&nama).or_abort(404)?;
+    let Ok(mut berkas) = tokio::fs::File::open(path).await else {
+        return false;
+    };
+    let mut magic = [0u8; 5];
 
-    if !path.is_file() {
-        laravel::abort!(404);
-    }
+    berkas.read_exact(&mut magic).await.is_ok() && &magic == b"PGDMP"
+}
 
+fn mulai_pemulihan(nama: &str, path: &Path) -> laravel::Result<Redirect> {
     if pembaruan::baca_status().state == "running" && pembaruan::proses_masih_segar() {
         inertia::flash(
             "toast_error",
@@ -264,7 +271,7 @@ pub async fn restore(
         error: None,
     };
 
-    if let Err(pesan) = pembaruan::tulis_status(&awal).and_then(|_| pembaruan::jalankan_skrip_update(Some(&path))) {
+    if let Err(pesan) = pembaruan::tulis_status(&awal).and_then(|_| pembaruan::jalankan_skrip_update(Some(path))) {
         let gagal = UpdateStatus {
             state: "failed".to_string(),
             step: "Pemulihan gagal dimulai".to_string(),
@@ -287,6 +294,77 @@ pub async fn restore(
     )?;
 
     Ok(Redirect::to("/pembaruan"))
+}
+
+pub async fn restore(
+    Params(nama): Params<String>,
+    Authenticated(user): Authenticated<User>,
+) -> laravel::Result<Redirect> {
+    if !pembaruan::boleh_update(&user) {
+        laravel::abort!(403);
+    }
+
+    let path = path_backup(&nama).or_abort(404)?;
+
+    if !path.is_file() {
+        laravel::abort!(404);
+    }
+
+    mulai_pemulihan(&nama, &path)
+}
+
+pub async fn upload(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<UnggahCadangan>,
+) -> laravel::Result<Redirect> {
+    if !pembaruan::boleh_update(&user) {
+        laravel::abort!(403);
+    }
+
+    if pembaruan::baca_status().state == "running" && pembaruan::proses_masih_segar() {
+        inertia::flash(
+            "toast_error",
+            "Pembaruan atau pemulihan sedang berjalan. Tunggu hingga selesai.",
+        )?;
+
+        return Ok(Redirect::to("/pembaruan"));
+    }
+
+    if !berkas_cadangan_valid(form.backup.path()).await {
+        inertia::flash(
+            "toast_error",
+            "Berkas bukan cadangan database KOPINKA yang valid. Gunakan berkas .dump hasil unduhan dari halaman ini.",
+        )?;
+
+        return Ok(Redirect::to("/pembaruan"));
+    }
+
+    let dir = direktori();
+
+    if let Err(error) = std::fs::create_dir_all(&dir) {
+        inertia::flash("toast_error", format!("Folder cadangan tidak dapat dibuat: {error}"))?;
+
+        return Ok(Redirect::to("/pembaruan"));
+    }
+
+    let waktu = laravel::now().format("%Y%m%d-%H%M%S").to_string();
+    let mut nama = format!("unggahan-{waktu}.dump");
+    let mut urutan = 1;
+
+    while dir.join(&nama).exists() {
+        urutan += 1;
+        nama = format!("unggahan-{urutan}-{waktu}.dump");
+    }
+
+    let path = dir.join(&nama);
+
+    if let Err(error) = tokio::fs::copy(form.backup.path(), &path).await {
+        inertia::flash("toast_error", format!("Berkas cadangan tidak dapat disimpan: {error}"))?;
+
+        return Ok(Redirect::to("/pembaruan"));
+    }
+
+    mulai_pemulihan(&nama, &path)
 }
 
 pub async fn destroy(

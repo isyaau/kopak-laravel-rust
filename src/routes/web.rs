@@ -210,6 +210,9 @@ fn app_routes(route: &mut Router) {
     route.post("/pembaruan/jalankan", pembaruan::jalankan);
     route.get("/pembaruan/status", pembaruan::status);
     route.post("/pembaruan/backup", backup::store);
+    route
+        .post("/pembaruan/backup/unggah", backup::upload)
+        .middleware(laravel::http::middleware::LimitUploads::megabytes(520));
     route.get("/pembaruan/backup/{nama}/unduh", backup::download);
     route.post("/pembaruan/backup/{nama}/pulihkan", backup::restore);
     route.delete("/pembaruan/backup/{nama}", backup::destroy);

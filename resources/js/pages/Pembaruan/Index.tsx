@@ -19,6 +19,7 @@ import {
     Sparkles,
     Terminal,
     Trash2,
+    Upload,
     WifiOff,
 } from 'lucide-react';
 
@@ -169,10 +170,16 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
     const [proses, setProses] = useState<UpdateStatus>(statusAwal);
     const [terputus, setTerputus] = useState(false);
     const [membuatCadangan, setMembuatCadangan] = useState(false);
-    const [konfirmasi, setKonfirmasi] = useState<{ aksi: 'pulihkan' | 'hapus'; nama: string } | null>(null);
+    const [berkasUnggahan, setBerkasUnggahan] = useState<File | null>(null);
+    const [mengunggah, setMengunggah] = useState(false);
+    const [konfirmasi, setKonfirmasi] = useState<{ aksi: 'pulihkan' | 'hapus' | 'unggah'; nama: string } | null>(null);
     const sedangBerjalan = proses.state === 'running';
     const modePemulihan = proses.step.toLowerCase().includes('pulih');
     const sedangMemulihkan = sedangBerjalan && modePemulihan;
+
+    useEffect(() => {
+        setProses(statusAwal);
+    }, [statusAwal]);
 
     useEffect(() => {
         if (!sedangBerjalan) return;
@@ -236,6 +243,21 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
         if (aksi === 'pulihkan') {
             setTerputus(false);
             router.post(`${url}/pulihkan`, {}, { preserveScroll: true });
+        } else if (aksi === 'unggah') {
+            if (!berkasUnggahan) return;
+
+            const data = new FormData();
+            data.append('backup', berkasUnggahan);
+
+            setTerputus(false);
+            setMengunggah(true);
+            router.post('/pembaruan/backup/unggah', data, {
+                preserveScroll: true,
+                onFinish: () => {
+                    setMengunggah(false);
+                    setBerkasUnggahan(null);
+                },
+            });
         } else {
             router.delete(url, { preserveScroll: true });
         }
@@ -530,7 +552,8 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                             </CardTitle>
                             <CardDescription>
                                 Cadangan dibuat otomatis sebelum pembaruan dijalankan. Unduh cadangan untuk penyimpanan
-                                luar, atau pulihkan data dari cadangan yang tersedia.
+                                luar, pulihkan dari cadangan yang tersedia, atau unggah berkas cadangan .dump yang
+                                pernah diunduh.
                             </CardDescription>
                         </div>
                         {bisa_update && (
@@ -558,6 +581,48 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                             <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
                                 Hanya administrator yang dapat membuat, mengunduh, atau memulihkan cadangan database.
                             </p>
+                        )}
+
+                        {bisa_update && (
+                            <div className="rounded-lg border border-dashed p-3">
+                                <div className="flex items-start gap-2">
+                                    <Upload className="mt-0.5 size-4 shrink-0 text-primary" />
+                                    <div className="min-w-0 flex-1 space-y-2">
+                                        <div>
+                                            <p className="text-sm font-medium">Pulihkan dari berkas cadangan</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                Pilih berkas <span className="font-mono">.dump</span> yang pernah
+                                                diunduh dari halaman ini (maksimal 512 MB). Berkas akan diunggah lalu
+                                                dipulihkan dengan cadangan pengaman otomatis.
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <input
+                                                type="file"
+                                                accept=".dump"
+                                                disabled={sedangBerjalan || mengunggah}
+                                                onChange={(event) => {
+                                                    setBerkasUnggahan(event.target.files?.[0] ?? null);
+                                                }}
+                                                className="block min-w-0 flex-1 text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-muted"
+                                            />
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={!berkasUnggahan || sedangBerjalan || mengunggah}
+                                                onClick={() => {
+                                                    if (!berkasUnggahan) return;
+                                                    setKonfirmasi({ aksi: 'unggah', nama: berkasUnggahan.name });
+                                                }}
+                                            >
+                                                {mengunggah ? <Loader2 className="animate-spin" /> : <Upload />}
+                                                {mengunggah ? 'Mengunggah...' : 'Unggah & Pulihkan'}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         )}
 
                         {backups.length === 0 ? (
@@ -773,13 +838,27 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                         if (!open) setKonfirmasi(null);
                     }}
                     onConfirm={jalankanKonfirmasi}
-                    title={konfirmasi?.aksi === 'pulihkan' ? 'Pulihkan Database' : 'Hapus Cadangan'}
+                    title={
+                        konfirmasi?.aksi === 'pulihkan'
+                            ? 'Pulihkan Database'
+                            : konfirmasi?.aksi === 'unggah'
+                              ? 'Unggah & Pulihkan Database'
+                              : 'Hapus Cadangan'
+                    }
                     description={
                         konfirmasi?.aksi === 'pulihkan'
                             ? `Seluruh data saat ini akan diganti dengan isi cadangan ${konfirmasi.nama}. Cadangan pengaman akan dibuat otomatis sebelum pemulihan. Lanjutkan?`
-                            : `Cadangan ${konfirmasi?.nama ?? ''} akan dihapus permanen. Lanjutkan?`
+                            : konfirmasi?.aksi === 'unggah'
+                              ? `Berkas ${konfirmasi.nama} akan diunggah dan seluruh data saat ini diganti dengan isinya. Cadangan pengaman akan dibuat otomatis sebelum pemulihan. Lanjutkan?`
+                              : `Cadangan ${konfirmasi?.nama ?? ''} akan dihapus permanen. Lanjutkan?`
                     }
-                    confirmLabel={konfirmasi?.aksi === 'pulihkan' ? 'Pulihkan' : 'Hapus'}
+                    confirmLabel={
+                        konfirmasi?.aksi === 'pulihkan'
+                            ? 'Pulihkan'
+                            : konfirmasi?.aksi === 'unggah'
+                              ? 'Unggah & Pulihkan'
+                              : 'Hapus'
+                    }
                 />
             </div>
         </>

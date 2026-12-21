@@ -216,7 +216,7 @@ if ($fresh) {
         Jalankan (Join-Path $PgBin 'initdb.exe') @(
             '-D', $PgData,
             '-U', 'postgres',
-            '--pwfile=' + $pwFile,
+            ('--pwfile=' + $pwFile),
             '--auth-host=scram-sha-256',
             '--encoding=UTF8'
         )

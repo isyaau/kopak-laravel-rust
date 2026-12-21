@@ -58,6 +58,7 @@ fn app_routes(route: &mut Router) {
     route.get("/barang-vendor/export", barang_vendor::export);
     route.get("/barang-vendor/template", barang_vendor::template);
     route.post("/barang-vendor/import", barang_vendor::import);
+    route.post("/barang-vendor/cepat", barang_vendor::store_cepat);
     route.get("/barang-vendor", barang_vendor::index);
     route.get("/barang-vendor/create", barang_vendor::create);
     route.post("/barang-vendor", barang_vendor::store);

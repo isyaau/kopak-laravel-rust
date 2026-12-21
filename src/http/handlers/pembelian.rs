@@ -375,6 +375,58 @@ pub async fn kasbon_print(Query(query): Query<KasbonQuery>) -> laravel::Result<P
     Ok(inertia::render("Pembelian/KasbonPrint", props! { items, meta }))
 }
 
+/// Pastikan setiap item memakai barang vendor Utama yang terhubung ke barang pengadaan.
+async fn normalize_items(items: &mut [NewDetailPembelian]) -> laravel::Result<()> {
+    let pengadaan: HashMap<String, BarangPengadaan> = BarangPengadaan::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|item| (item.kode_barang.clone(), item))
+        .collect();
+    let vendor: HashMap<u64, BarangVendor> = BarangVendor::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|item| (item.id, item))
+        .collect();
+
+    for item in items.iter_mut() {
+        let Some(kontrak) = pengadaan.get(&item.id_barang_kontrak) else {
+            invalid!(
+                "items.id_barang_kontrak" =>
+                    format!("Barang pengadaan {} tidak ditemukan.", item.id_barang_kontrak)
+            );
+        };
+
+        let Some(barang) = vendor.get(&item.id_barang) else {
+            invalid!(
+                "items.id_barang" =>
+                    format!(
+                        "Barang vendor Utama untuk barang pengadaan {} belum ada. Tambahkan terlebih dahulu.",
+                        kontrak.kode_barang
+                    )
+            );
+        };
+
+        if barang.kode_barang_kontrak.as_deref() != Some(kontrak.kode_barang.as_str())
+            || barang.status_barang != "Utama"
+        {
+            invalid!(
+                "items.id_barang" =>
+                    format!(
+                        "Barang vendor {} bukan barang vendor Utama untuk barang pengadaan {}.",
+                        barang.kode_barang, kontrak.kode_barang
+                    )
+            );
+        }
+
+        item.nama_barang = barang.nama_barang.clone();
+        item.harga_kontrak = kontrak.harga_kontrak;
+    }
+
+    Ok(())
+}
+
 async fn permintaan_items() -> laravel::Result<HashMap<u64, Vec<DetailBarangPermintaan>>> {
     Ok(DetailBarangPermintaan::query()
         .get()
@@ -457,7 +509,9 @@ pub async fn create() -> laravel::Result<Page> {
     ))
 }
 
-pub async fn store(Valid(input): Valid<CreatePembelianWithItems>) -> laravel::Result<Redirect> {
+pub async fn store(Valid(mut input): Valid<CreatePembelianWithItems>) -> laravel::Result<Redirect> {
+    normalize_items(&mut input.items).await?;
+
     let default_supplier = input.pembelian.id_supplier;
     let kode_by_id = vendor_codes().await?;
     let mut stok_changes: Vec<stok::Change> = Vec::new();
@@ -596,8 +650,10 @@ pub async fn edit(pembelian: Pembelian) -> laravel::Result<Page> {
 
 pub async fn update(
     mut pembelian: Pembelian,
-    Valid(input): Valid<CreatePembelianWithItems>,
+    Valid(mut input): Valid<CreatePembelianWithItems>,
 ) -> laravel::Result<Redirect> {
+    normalize_items(&mut input.items).await?;
+
     let kategori =
         nomor::kategori_token_for_kontrak(input.items.first().map(|item| item.id_barang_kontrak.clone())).await?;
     let suffix = nomor::document_suffix(&kategori, &input.pembelian.tanggal_po);

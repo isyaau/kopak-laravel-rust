@@ -1,4 +1,4 @@
-use app::models::{BarangPermintaan, BarangVendor, MutasiBarang, SupplierPengadaan, User};
+use app::models::{BarangPengadaan, BarangPermintaan, BarangVendor, MutasiBarang, SupplierPengadaan, User};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::testing::prelude::*;
@@ -228,6 +228,17 @@ async fn mutations_use_the_vendor_item_code_and_name(app: Application) -> larave
     let user = User::factory().create().await?;
     let permintaan = BarangPermintaan::factory().create().await?;
     let supplier = SupplierPengadaan::factory().create().await?;
+    create!(BarangPengadaan {
+        kode_barang: "BP-001".to_string(),
+        id_kategori: 1,
+        id_spk: None,
+        jenis_barang: "Umum".to_string(),
+        nama_barang: "Nama Kontrak".to_string(),
+        satuan: "rim".to_string(),
+        harga_kontrak: 1000,
+        harga_max_pengadaan: 1000,
+    })
+    .await?;
     let vendor = create!(BarangVendor {
         kode_barang: "BV-777".to_string(),
         kode_barang_kontrak: Some("BP-001".to_string()),

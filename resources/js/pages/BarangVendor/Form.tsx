@@ -17,6 +17,7 @@ interface BarangPengadaanOption {
     id: number;
     kode_barang: string;
     nama_barang: string;
+    satuan: string;
 }
 
 interface Props {
@@ -37,8 +38,18 @@ export default function Form({ barang, barang_pengadaan }: Props) {
     const kontrakOptions: SearchableOption[] = barang_pengadaan.map((item) => ({
         value: item.kode_barang,
         label: `${item.kode_barang} - ${item.nama_barang}`,
-        keywords: item.nama_barang,
+        keywords: `${item.nama_barang} ${item.satuan}`,
     }));
+
+    const pilihKontrak = (kode: string) => {
+        const pengadaan = barang_pengadaan.find((item) => item.kode_barang === kode);
+        setData((current) => ({
+            ...current,
+            kode_barang_kontrak: kode,
+            nama_barang: pengadaan?.nama_barang ?? current.nama_barang,
+            satuan: pengadaan?.satuan ?? current.satuan,
+        }));
+    };
 
     if (data.kode_barang_kontrak && !kontrakOptions.some((option) => option.value === data.kode_barang_kontrak)) {
         kontrakOptions.unshift({
@@ -96,7 +107,7 @@ export default function Form({ barang, barang_pengadaan }: Props) {
                                     <SearchableSelect
                                         options={kontrakOptions}
                                         value={data.kode_barang_kontrak}
-                                        onChange={(value) => setData('kode_barang_kontrak', value)}
+                                        onChange={(value) => pilihKontrak(value)}
                                         placeholder="Pilih kode & nama barang"
                                         searchPlaceholder="Cari kode atau nama barang..."
                                         emptyText="Barang pengadaan tidak ditemukan."
@@ -114,6 +125,9 @@ export default function Form({ barang, barang_pengadaan }: Props) {
                                         <option value="Utama">Utama</option>
                                         <option value="Alternatif">Alternatif</option>
                                     </select>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Satu barang pengadaan hanya boleh memiliki satu barang vendor Utama.
+                                    </p>
                                 </div>
                             </div>
                             <div>

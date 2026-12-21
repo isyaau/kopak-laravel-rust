@@ -92,7 +92,7 @@ pub async fn sistem_pengadaan() -> laravel::Result<()> {
 
     // Barang Vendor
     if BarangVendor::query().count().await? == 0 {
-        for (kode, nama, satuan) in [
+        for (index, (kode, nama, satuan)) in [
             ("BV-001", "Kertas A4 70gsm", "rim"),
             ("BV-002", "Pulpen Stabilo", "buah"),
             ("BV-003", "Spidol Whiteboard", "buah"),
@@ -101,10 +101,13 @@ pub async fn sistem_pengadaan() -> laravel::Result<()> {
             ("BV-006", "Map Kancing", "buah"),
             ("BV-007", "Lem Kertas", "buah"),
             ("BV-008", "Papan Tulis", "lembar"),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             create!(BarangVendor {
                 kode_barang: kode.to_string(),
-                kode_barang_kontrak: None,
+                kode_barang_kontrak: Some(format!("BP-{:03}", index + 1)),
                 nama_barang: nama.to_string(),
                 satuan: satuan.to_string(),
                 stok: 0,
@@ -216,6 +219,7 @@ pub async fn sistem_pengadaan() -> laravel::Result<()> {
     let divisi = Divisi::query().first().await?.expect("divisi");
     let supplier = SupplierPengadaan::query().first().await?.expect("supplier");
     let barang = BarangVendor::query().first().await?.expect("barang");
+    let barang_pengadaan = BarangPengadaan::query().first().await?.expect("barang pengadaan");
 
     // Permintaan + detail
     if BarangPermintaan::query().count().await? == 0 {
@@ -229,9 +233,9 @@ pub async fn sistem_pengadaan() -> laravel::Result<()> {
 
         create!(DetailBarangPermintaan {
             id_permintaan: permintaan.id,
-            kode_barang: barang.kode_barang.clone(),
-            nama_barang: barang.nama_barang.clone(),
-            satuan: barang.satuan.clone(),
+            kode_barang: barang_pengadaan.kode_barang.clone(),
+            nama_barang: barang_pengadaan.nama_barang.clone(),
+            satuan: barang_pengadaan.satuan.clone(),
             qty: 50,
             keterangan: None,
         })
@@ -261,7 +265,7 @@ pub async fn sistem_pengadaan() -> laravel::Result<()> {
 
         create!(DetailPembelian {
             id_pembelian: pembelian.id,
-            id_barang_kontrak: "KTR-001".to_string(),
+            id_barang_kontrak: barang_pengadaan.kode_barang.clone(),
             id_barang: barang.id,
             nama_barang: barang.nama_barang.clone(),
             id_supplier: supplier.id,

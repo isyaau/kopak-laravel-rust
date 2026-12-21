@@ -2,6 +2,7 @@ use laravel::http::Download;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
+use laravel::validation::invalid;
 
 use crate::http::handlers::excel;
 use crate::models::{BarangPengadaan, BarangVendor};
@@ -30,16 +31,31 @@ const TEMPLATE_HEADERS: [&str; 6] = [
 #[laravel::input(fills = BarangVendor)]
 #[validate(authenticated)]
 pub struct NewBarangVendor {
-    #[validate(max_length(50))]
+    #[validate(max_length(50), exists(BarangPengadaan::kode_barang))]
     pub kode_barang_kontrak: Option<String>,
     #[validate(required, max_length(255))]
     pub nama_barang: String,
     #[validate(required, max_length(50))]
     pub satuan: String,
-    #[validate(required)]
+    #[validate(required, min_value(0))]
     pub stok: i64,
     #[validate(required, max_length(50), one_of("Utama", "Alternatif"))]
     pub status_barang: String,
+    #[validate(max_length(500))]
+    pub keterangan: Option<String>,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct QuickBarangVendor {
+    #[validate(required, max_length(50), exists(BarangPengadaan::kode_barang))]
+    pub kode_barang_kontrak: String,
+    #[validate(required, max_length(255))]
+    pub nama_barang: String,
+    #[validate(required, max_length(50))]
+    pub satuan: String,
+    #[validate(required, min_value(0))]
+    pub stok: i64,
     #[validate(max_length(500))]
     pub keterangan: Option<String>,
 }
@@ -48,6 +64,42 @@ pub struct NewBarangVendor {
 pub struct IndexQuery {
     pub q: Option<String>,
     pub per_page: Option<u64>,
+}
+
+#[laravel::query]
+pub struct CreateQuery {
+    pub kode_barang_kontrak: Option<String>,
+}
+
+async fn ensure_utama_unik(
+    kode_barang_kontrak: Option<&str>,
+    status_barang: &str,
+    ignore_id: Option<u64>,
+) -> laravel::Result<()> {
+    if status_barang != "Utama" {
+        return Ok(());
+    }
+
+    let Some(kode) = kode_barang_kontrak.map(str::trim).filter(|kode| !kode.is_empty()) else {
+        return Ok(());
+    };
+
+    let existing = BarangVendor::query()
+        .filter(laravel::db::col("kode_barang_kontrak").eq(kode))
+        .filter(laravel::db::col("status_barang").eq("Utama"))
+        .get()
+        .await?;
+
+    if existing.iter().any(|vendor| Some(vendor.id) != ignore_id) {
+        invalid!(
+            "status_barang" =>
+                format!(
+                    "Barang pengadaan {kode} sudah memiliki barang vendor Utama. Ubah status barang vendor lain menjadi Alternatif terlebih dahulu."
+                )
+        );
+    }
+
+    Ok(())
 }
 
 pub async fn index(Query(query): Query<IndexQuery>) -> laravel::Result<Page> {
@@ -77,13 +129,19 @@ pub async fn show(barang: BarangVendor) -> Page {
     inertia::render("BarangVendor/Show", props! { barang })
 }
 
-pub async fn create() -> laravel::Result<Page> {
+pub async fn create(Query(query): Query<CreateQuery>) -> laravel::Result<Page> {
     let barang_pengadaan = BarangPengadaan::query().order_by("nama_barang").get().await?;
+    let selected = query
+        .kode_barang_kontrak
+        .as_deref()
+        .map(str::trim)
+        .filter(|kode| !kode.is_empty());
+    let pengadaan = selected.and_then(|kode| barang_pengadaan.iter().find(|barang| barang.kode_barang == kode));
 
     let barang = serde_json::json!({
-        "kode_barang_kontrak": "",
-        "nama_barang": "",
-        "satuan": "",
+        "kode_barang_kontrak": selected.unwrap_or_default(),
+        "nama_barang": pengadaan.map(|item| item.nama_barang.clone()).unwrap_or_default(),
+        "satuan": pengadaan.map(|item| item.satuan.clone()).unwrap_or_default(),
         "stok": 0,
         "status_barang": "Utama",
         "keterangan": ""
@@ -95,7 +153,13 @@ pub async fn create() -> laravel::Result<Page> {
     ))
 }
 
-pub async fn store(Valid(input): Valid<NewBarangVendor>) -> laravel::Result<Redirect> {
+pub async fn store(Valid(mut input): Valid<NewBarangVendor>) -> laravel::Result<Redirect> {
+    input.kode_barang_kontrak = input
+        .kode_barang_kontrak
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    ensure_utama_unik(input.kode_barang_kontrak.as_deref(), &input.status_barang, None).await?;
+
     let kode_barang = next_kode().await?;
 
     create!(BarangVendor { kode_barang, ..input }).await?;
@@ -103,6 +167,28 @@ pub async fn store(Valid(input): Valid<NewBarangVendor>) -> laravel::Result<Redi
     inertia::flash("toast", "Barang vendor berhasil ditambahkan.")?;
 
     Ok(redirect!(index))
+}
+
+pub async fn store_cepat(Valid(input): Valid<QuickBarangVendor>) -> laravel::Result<Redirect> {
+    let kode_barang_kontrak = input.kode_barang_kontrak.trim().to_string();
+    ensure_utama_unik(Some(&kode_barang_kontrak), "Utama", None).await?;
+
+    let kode_barang = next_kode().await?;
+
+    create!(BarangVendor {
+        kode_barang,
+        kode_barang_kontrak: Some(kode_barang_kontrak),
+        nama_barang: input.nama_barang,
+        satuan: input.satuan,
+        stok: input.stok,
+        status_barang: "Utama".to_string(),
+        keterangan: input.keterangan.filter(|value| !value.trim().is_empty()),
+    })
+    .await?;
+
+    inertia::flash("toast", "Barang vendor utama berhasil ditambahkan.")?;
+
+    Ok(Redirect::back())
 }
 
 pub async fn edit(barang: BarangVendor) -> laravel::Result<Page> {
@@ -114,7 +200,18 @@ pub async fn edit(barang: BarangVendor) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn update(mut barang: BarangVendor, Valid(input): Valid<NewBarangVendor>) -> laravel::Result<Redirect> {
+pub async fn update(mut barang: BarangVendor, Valid(mut input): Valid<NewBarangVendor>) -> laravel::Result<Redirect> {
+    input.kode_barang_kontrak = input
+        .kode_barang_kontrak
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    ensure_utama_unik(
+        input.kode_barang_kontrak.as_deref(),
+        &input.status_barang,
+        Some(barang.id),
+    )
+    .await?;
+
     laravel::model::update!(barang { ..input }).await?;
 
     inertia::flash("toast", "Barang vendor berhasil diperbarui.")?;

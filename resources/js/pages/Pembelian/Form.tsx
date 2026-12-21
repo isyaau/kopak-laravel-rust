@@ -1,13 +1,21 @@
 import { FormModal } from '@/components/layout/form-modal';
 import React from 'react';
 import { Head, useForm, router } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { formatRupiah } from '@/lib/utils';
 import { defaultSyarat, parseSyarat } from '@/lib/syarat';
 import { previewDocumentNumber } from '@/lib/nomor';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
@@ -27,6 +35,7 @@ interface Barang {
     kode_barang: string;
     kode_barang_kontrak: string | null;
     nama_barang: string;
+    satuan: string;
     stok: number;
     status_barang: string;
 }
@@ -42,6 +51,7 @@ interface PermintaanItem {
 interface BarangPengadaan {
     kode_barang: string;
     nama_barang: string;
+    satuan: string;
     id_kategori: number;
     harga_kontrak: number;
 }
@@ -120,16 +130,38 @@ export default function Form({
     const isEditing = Boolean(pembelian.id);
     const [multiVendor, setMultiVendor] = React.useState(false);
     const isMultiVendor = multiVendor && !isEditing;
+    const [vendorModal, setVendorModal] = React.useState<{ kode: string; nama: string } | null>(null);
+    const [vendorForm, setVendorForm] = React.useState({
+        nama_barang: '',
+        satuan: '',
+        stok: 0,
+        keterangan: '',
+    });
+    const [vendorProcessing, setVendorProcessing] = React.useState(false);
+    const [vendorError, setVendorError] = React.useState<string | null>(null);
     const initialPoSequence = isEditing
         ? (/^PO-(\d+)/.exec(pembelian.no_po ?? '')?.[1] ?? String(next_no_po_sequence))
         : String(next_no_po_sequence);
 
-    const kontrakUntuk = (kode: string, nama = '') => {
-        const kontrak =
+    const pengadaanUntuk = (kode: string, nama = '') => {
+        return (
             barang_pengadaan.find((item) => item.kode_barang === kode) ??
-            barang_pengadaan.find((item) => item.nama_barang === nama);
+            barang_pengadaan.find((item) => item.nama_barang === nama)
+        );
+    };
+
+    const kontrakUntuk = (kode: string, nama = '') => {
+        const kontrak = pengadaanUntuk(kode, nama);
 
         return kontrak ? Number(kontrak.harga_kontrak) : 0;
+    };
+
+    const vendorUtamaUntuk = (kode: string) => {
+        return barang.find((item) => item.kode_barang_kontrak === kode && item.status_barang === 'Utama');
+    };
+
+    const vendorUntukItem = (item: DetailItem) => {
+        return barang.find((b) => b.id === item.id_barang) ?? vendorUtamaUntuk(item.id_barang_kontrak);
     };
 
     const vendorTerakhirUntuk = (kode: string) => Number(harga_vendor_terakhir[kode] ?? 0);
@@ -158,18 +190,19 @@ export default function Form({
             syarat_ketentuan: initialSyarat,
         },
         items: (detail ?? []).map((d) => {
-            const kontrak = kontrakUntuk(d.id_barang_kontrak, d.nama_barang);
+            const pengadaan = pengadaanUntuk(d.id_barang_kontrak, d.nama_barang);
+            const vendor = barang.find((b) => b.id === d.id_barang) ?? vendorUtamaUntuk(d.id_barang_kontrak);
 
             return {
                 id_barang_kontrak: d.id_barang_kontrak ?? '',
-                id_barang: d.id_barang ?? 0,
-                nama_barang: d.nama_barang ?? '',
+                id_barang: vendor?.id ?? d.id_barang ?? 0,
+                nama_barang: vendor?.nama_barang ?? d.nama_barang ?? '',
                 id_supplier: d.id_supplier ?? 0,
-                harga_kontrak: kontrak || (d.harga_kontrak ?? 0),
+                harga_kontrak: pengadaan ? Number(pengadaan.harga_kontrak) : (d.harga_kontrak ?? 0),
                 harga_vendor: d.harga_vendor ?? 0,
                 qty_po: d.qty_po ?? 0,
-                stok: barang.find((b) => b.id === d.id_barang)?.stok ?? 0,
-                status_barang: barang.find((b) => b.id === d.id_barang)?.status_barang ?? '-',
+                stok: vendor?.stok ?? 0,
+                status_barang: vendor?.status_barang ?? '-',
                 keterangan: d.keterangan ?? '',
             };
         }) as DetailItem[],
@@ -246,32 +279,36 @@ export default function Form({
         setData(
             'items',
             rows.map((row) => {
-                const b = barang.find((item) => item.kode_barang === row.kode_barang);
-                const kode = b?.kode_barang_kontrak ?? row.kode_barang;
+                const pengadaan = pengadaanUntuk(row.kode_barang, row.nama_barang);
+                const kode = pengadaan?.kode_barang ?? row.kode_barang;
+                const vendor = vendorUtamaUntuk(kode);
 
                 return {
                     id_barang_kontrak: kode,
-                    id_barang: b?.id ?? 0,
-                    nama_barang: row.nama_barang,
+                    id_barang: vendor?.id ?? 0,
+                    nama_barang: vendor?.nama_barang ?? row.nama_barang,
                     id_supplier: data.pembelian.id_supplier || 0,
-                    harga_kontrak: kontrakUntuk(kode, row.nama_barang),
+                    harga_kontrak: pengadaan ? Number(pengadaan.harga_kontrak) : kontrakUntuk(kode, row.nama_barang),
                     harga_vendor: vendorTerakhirUntuk(kode),
                     qty_po: row.qty,
-                    stok: b?.stok ?? 0,
-                    status_barang: b?.status_barang ?? '-',
+                    stok: vendor?.stok ?? 0,
+                    status_barang: vendor?.status_barang ?? '-',
                     keterangan: row.keterangan ?? '',
                 };
             }),
         );
-    };
 
-    const kontrakLabel = (item: DetailItem) => {
-        if (!item.id_barang_kontrak) return '-';
-        const kontrak =
-            barang_pengadaan.find((b) => b.kode_barang === item.id_barang_kontrak) ??
-            barang_pengadaan.find((b) => b.nama_barang === item.nama_barang);
+        const tanpaVendor = rows.filter((row) => {
+            const pengadaan = pengadaanUntuk(row.kode_barang, row.nama_barang);
+            const kode = pengadaan?.kode_barang ?? row.kode_barang;
+            return !vendorUtamaUntuk(kode);
+        });
 
-        return kontrak ? `${item.id_barang_kontrak} - ${kontrak.nama_barang}` : item.id_barang_kontrak;
+        if (tanpaVendor.length > 0) {
+            toast.warning(
+                `Belum ada barang vendor Utama untuk ${tanpaVendor.length} barang pengadaan. Tambahkan melalui tombol pada baris terkait.`,
+            );
+        }
     };
 
     const vendorIds = Array.from(new Set(data.items.map((item) => item.id_supplier).filter((id) => id > 0)));
@@ -307,23 +344,85 @@ export default function Form({
         setData('items', items);
     };
 
-    const applyBarang = (index: number, id: number) => {
-        const b = barang.find((x) => x.id === id);
-        if (b) {
-            const kode = b.kode_barang_kontrak ?? b.kode_barang;
-            const items = [...data.items];
-            items[index] = {
-                ...items[index],
-                id_barang: b.id,
-                id_barang_kontrak: kode,
-                nama_barang: b.nama_barang,
-                harga_kontrak: kontrakUntuk(kode, b.nama_barang),
-                harga_vendor: vendorTerakhirUntuk(kode),
-                stok: b.stok,
-                status_barang: b.status_barang,
-            };
-            setData('items', items);
-        }
+    const applyPengadaan = (index: number, kode: string) => {
+        const pengadaan = barang_pengadaan.find((item) => item.kode_barang === kode);
+        const vendor = vendorUtamaUntuk(kode);
+        const items = [...data.items];
+        items[index] = {
+            ...items[index],
+            id_barang_kontrak: kode,
+            id_barang: vendor?.id ?? 0,
+            nama_barang: vendor?.nama_barang ?? pengadaan?.nama_barang ?? '',
+            harga_kontrak: pengadaan ? Number(pengadaan.harga_kontrak) : 0,
+            harga_vendor: vendorTerakhirUntuk(kode),
+            stok: vendor?.stok ?? 0,
+            status_barang: vendor?.status_barang ?? '-',
+        };
+        setData('items', items);
+    };
+
+    const bukaTambahVendor = (kode: string) => {
+        const pengadaan = barang_pengadaan.find((item) => item.kode_barang === kode);
+        setVendorForm({
+            nama_barang: pengadaan?.nama_barang ?? '',
+            satuan: pengadaan?.satuan ?? '',
+            stok: 0,
+            keterangan: '',
+        });
+        setVendorError(null);
+        setVendorModal({ kode, nama: pengadaan?.nama_barang ?? kode });
+    };
+
+    const simpanVendor = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!vendorModal) return;
+
+        setVendorError(null);
+        router.post(
+            '/barang-vendor/cepat',
+            {
+                kode_barang_kontrak: vendorModal.kode,
+                nama_barang: vendorForm.nama_barang,
+                satuan: vendorForm.satuan,
+                stok: Number(vendorForm.stok) || 0,
+                keterangan: vendorForm.keterangan.trim() || null,
+            },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => setVendorProcessing(true),
+                onFinish: () => setVendorProcessing(false),
+                onSuccess: (page) => {
+                    const daftarBarang = (page.props.barang as Barang[] | undefined) ?? [];
+                    const vendor = daftarBarang.find(
+                        (item) => item.kode_barang_kontrak === vendorModal.kode && item.status_barang === 'Utama',
+                    );
+
+                    if (vendor) {
+                        setData(
+                            'items',
+                            data.items.map((item) =>
+                                item.id_barang_kontrak === vendorModal.kode
+                                    ? {
+                                          ...item,
+                                          id_barang: vendor.id,
+                                          nama_barang: vendor.nama_barang,
+                                          stok: vendor.stok,
+                                          status_barang: vendor.status_barang,
+                                      }
+                                    : item,
+                            ),
+                        );
+                    }
+
+                    setVendorModal(null);
+                    toast.success('Barang vendor utama berhasil ditambahkan.');
+                },
+                onError: (errors) => {
+                    setVendorError(Object.values(errors)[0] ?? 'Gagal menambahkan barang vendor.');
+                },
+            },
+        );
     };
 
     const subtotal = data.items.reduce(
@@ -358,6 +457,20 @@ export default function Form({
 
         if (data.items.length === 0) {
             toast.error('Tambahkan minimal satu item pembelian.');
+            return;
+        }
+
+        const belumAdaPengadaan = data.items.find((item) => !item.id_barang_kontrak);
+        if (belumAdaPengadaan) {
+            toast.error('Pilih barang pengadaan untuk setiap item pembelian.');
+            return;
+        }
+
+        const tanpaVendor = data.items.find((item) => !vendorUntukItem(item));
+        if (tanpaVendor) {
+            toast.error(
+                `Barang vendor Utama untuk "${tanpaVendor.id_barang_kontrak}" belum ada. Tambahkan melalui tombol pada baris tersebut.`,
+            );
             return;
         }
 
@@ -593,9 +706,7 @@ export default function Form({
                                     <Table>
                                         <TableHeader>
                                             <TableRow>
-                                                <TableHead className="min-w-64">
-                                                    Barang Vendor / Barang Kontrak
-                                                </TableHead>
+                                                <TableHead className="min-w-64">Barang Pengadaan</TableHead>
                                                 <TableHead className="min-w-24 text-right">Stok Tersedia</TableHead>
                                                 <TableHead className="min-w-44">Barang Vendor</TableHead>
                                                 <TableHead className="min-w-28">Status Barang</TableHead>
@@ -611,19 +722,41 @@ export default function Form({
                                                 <TableRow key={index}>
                                                     <TableCell>
                                                         <SearchableSelect
-                                                            options={barang.map((b) => ({
-                                                                value: String(b.id),
+                                                            options={barang_pengadaan.map((b) => ({
+                                                                value: b.kode_barang,
                                                                 label: `${b.kode_barang} - ${b.nama_barang}`,
-                                                                keywords: b.nama_barang,
+                                                                keywords: `${b.nama_barang} ${b.satuan}`,
                                                             }))}
-                                                            value={item.id_barang ? String(item.id_barang) : ''}
-                                                            onChange={(value) => applyBarang(index, Number(value))}
-                                                            placeholder="Cari barang vendor..."
+                                                            value={item.id_barang_kontrak}
+                                                            onChange={(value) => applyPengadaan(index, value)}
+                                                            placeholder="Cari barang pengadaan..."
                                                             searchPlaceholder="Ketik kode atau nama barang..."
-                                                            emptyText="Barang tidak ditemukan."
+                                                            emptyText="Barang pengadaan tidak ditemukan."
                                                         />
+                                                        {item.id_barang_kontrak && !vendorUntukItem(item) && (
+                                                            <div className="mt-1.5 flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] leading-tight text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                                                                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                                                                <div className="space-y-1">
+                                                                    <p>
+                                                                        Belum ada barang vendor Utama untuk barang ini.
+                                                                    </p>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            bukaTambahVendor(item.id_barang_kontrak)
+                                                                        }
+                                                                        className="font-medium underline underline-offset-2 hover:text-amber-950 dark:hover:text-amber-200"
+                                                                    >
+                                                                        Tambah barang vendor Utama
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        )}
                                                         <p className="mt-1 truncate text-[11px] leading-tight text-muted-foreground">
-                                                            Kontrak: {kontrakLabel(item)}
+                                                            Vendor: {vendorUntukItem(item)?.kode_barang ?? '-'}
+                                                            {vendorUntukItem(item)
+                                                                ? ` - ${vendorUntukItem(item)?.nama_barang}`
+                                                                : ''}
                                                         </p>
                                                     </TableCell>
                                                     <TableCell className="text-right text-sm tabular-nums text-muted-foreground">
@@ -818,6 +951,96 @@ export default function Form({
                     </form>
                 </div>
             </div>
+
+            <Dialog
+                open={Boolean(vendorModal)}
+                onOpenChange={(open) => !open && !vendorProcessing && setVendorModal(null)}
+            >
+                <DialogContent className="sm:max-w-lg">
+                    <form onSubmit={simpanVendor}>
+                        <DialogHeader>
+                            <DialogTitle>Tambah Barang Vendor Utama</DialogTitle>
+                            <DialogDescription>
+                                Barang pengadaan{' '}
+                                <span className="font-medium text-foreground">
+                                    {vendorModal?.kode} - {vendorModal?.nama}
+                                </span>{' '}
+                                belum memiliki barang vendor Utama. Lengkapi data vendor berikut.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4 py-4">
+                            <div>
+                                <label className="mb-1 block text-sm font-medium text-foreground">
+                                    Nama Barang Vendor *
+                                </label>
+                                <input
+                                    type="text"
+                                    value={vendorForm.nama_barang}
+                                    onChange={(e) =>
+                                        setVendorForm((current) => ({ ...current, nama_barang: e.target.value }))
+                                    }
+                                    className={inputClass}
+                                    required
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium text-foreground">Satuan *</label>
+                                    <input
+                                        type="text"
+                                        value={vendorForm.satuan}
+                                        onChange={(e) =>
+                                            setVendorForm((current) => ({ ...current, satuan: e.target.value }))
+                                        }
+                                        className={inputClass}
+                                        required
+                                    />
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-sm font-medium text-foreground">Stok Awal</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={vendorForm.stok}
+                                        onChange={(e) =>
+                                            setVendorForm((current) => ({
+                                                ...current,
+                                                stok: Number(e.target.value),
+                                            }))
+                                        }
+                                        className={inputClass}
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm font-medium text-foreground">Keterangan</label>
+                                <input
+                                    type="text"
+                                    value={vendorForm.keterangan}
+                                    onChange={(e) =>
+                                        setVendorForm((current) => ({ ...current, keterangan: e.target.value }))
+                                    }
+                                    className={inputClass}
+                                />
+                            </div>
+                            {vendorError && <p className="text-sm text-destructive">{vendorError}</p>}
+                        </div>
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => setVendorModal(null)}
+                                disabled={vendorProcessing}
+                            >
+                                Batal
+                            </Button>
+                            <Button type="submit" disabled={vendorProcessing}>
+                                {vendorProcessing ? 'Menyimpan...' : 'Simpan Vendor'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </FormModal>
     );
 }

@@ -7,7 +7,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::http::handlers::nomor;
-use crate::models::{BarangPermintaan, DetailBarangPermintaan, Divisi};
+use crate::models::{BarangPengadaan, BarangPermintaan, DetailBarangPermintaan, Divisi};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -25,7 +25,7 @@ pub struct NewBarangPermintaan {
 #[laravel::input]
 #[derive(Clone)]
 pub struct NewDetailPermintaan {
-    #[validate(required, max_length(50))]
+    #[validate(required, max_length(50), exists(BarangPengadaan::kode_barang))]
     pub kode_barang: String,
     #[validate(required, max_length(255))]
     pub nama_barang: String,
@@ -174,7 +174,7 @@ pub async fn show(permintaan: BarangPermintaan) -> laravel::Result<Page> {
 
 pub async fn create() -> laravel::Result<Page> {
     let divisi = crate::models::Divisi::query().get().await?;
-    let barang_vendor = crate::models::BarangVendor::query().get().await?;
+    let barang_pengadaan = BarangPengadaan::query().order_by("nama_barang").get().await?;
     let next_no_memo_sequence = next_memo_sequence(&existing_memo_numbers().await?);
 
     let permintaan = serde_json::json!({
@@ -186,7 +186,7 @@ pub async fn create() -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Permintaan/Form",
-        props! { permintaan, divisi, barang_vendor, next_no_memo_sequence },
+        props! { permintaan, divisi, barang_pengadaan, next_no_memo_sequence },
     ))
 }
 
@@ -225,12 +225,23 @@ pub async fn store(Valid(input): Valid<CreatePermintaanWithItems>) -> laravel::R
     })
     .await?;
 
+    let barang_pengadaan: HashMap<String, BarangPengadaan> = BarangPengadaan::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|barang| (barang.kode_barang.clone(), barang))
+        .collect();
+
     for item in input.items {
+        let Some(pengadaan) = barang_pengadaan.get(&item.kode_barang) else {
+            invalid!("items.kode_barang" => "Barang pengadaan tidak ditemukan.");
+        };
+
         create!(DetailBarangPermintaan {
             id_permintaan: permintaan.id,
-            kode_barang: item.kode_barang,
-            nama_barang: item.nama_barang,
-            satuan: item.satuan,
+            kode_barang: pengadaan.kode_barang.clone(),
+            nama_barang: pengadaan.nama_barang.clone(),
+            satuan: pengadaan.satuan.clone(),
             qty: item.qty,
             keterangan: item.keterangan,
         })
@@ -244,7 +255,7 @@ pub async fn store(Valid(input): Valid<CreatePermintaanWithItems>) -> laravel::R
 
 pub async fn edit(permintaan: BarangPermintaan) -> laravel::Result<Page> {
     let divisi = crate::models::Divisi::query().get().await?;
-    let barang_vendor = crate::models::BarangVendor::query().get().await?;
+    let barang_pengadaan = BarangPengadaan::query().order_by("nama_barang").get().await?;
     let next_no_memo_sequence = next_memo_sequence(&existing_memo_numbers().await?);
     let detail = DetailBarangPermintaan::query()
         .filter(laravel::db::col("id_permintaan").eq(permintaan.id))
@@ -253,7 +264,7 @@ pub async fn edit(permintaan: BarangPermintaan) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Permintaan/Form",
-        props! { permintaan, divisi, barang_vendor, detail, next_no_memo_sequence },
+        props! { permintaan, divisi, barang_pengadaan, detail, next_no_memo_sequence },
     ))
 }
 
@@ -307,12 +318,23 @@ pub async fn update(
         .delete()
         .await?;
 
+    let barang_pengadaan: HashMap<String, BarangPengadaan> = BarangPengadaan::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|barang| (barang.kode_barang.clone(), barang))
+        .collect();
+
     for item in input.items {
+        let Some(pengadaan) = barang_pengadaan.get(&item.kode_barang) else {
+            invalid!("items.kode_barang" => "Barang pengadaan tidak ditemukan.");
+        };
+
         create!(DetailBarangPermintaan {
             id_permintaan: permintaan.id,
-            kode_barang: item.kode_barang,
-            nama_barang: item.nama_barang,
-            satuan: item.satuan,
+            kode_barang: pengadaan.kode_barang.clone(),
+            nama_barang: pengadaan.nama_barang.clone(),
+            satuan: pengadaan.satuan.clone(),
             qty: item.qty,
             keterangan: item.keterangan,
         })

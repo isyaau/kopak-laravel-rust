@@ -14,7 +14,7 @@ interface Divisi {
     nama_divisi: string;
 }
 
-interface BarangVendor {
+interface BarangPengadaan {
     id: number;
     kode_barang: string;
     nama_barang: string;
@@ -40,7 +40,7 @@ interface PermintaanForm {
 interface Props {
     permintaan: PermintaanForm;
     divisi: Divisi[];
-    barang_vendor: BarangVendor[];
+    barang_pengadaan: BarangPengadaan[];
     next_no_memo_sequence: number;
     detail?: {
         kode_barang: string;
@@ -56,7 +56,7 @@ const inputClass =
 const cellInputClass =
     'h-8 w-full min-w-28 rounded-md border border-input bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-export default function Form({ permintaan, divisi, barang_vendor, next_no_memo_sequence, detail }: Props) {
+export default function Form({ permintaan, divisi, barang_pengadaan, next_no_memo_sequence, detail }: Props) {
     const initialMemoSequence = permintaan.id
         ? (/^(?:MEMO|NEMO)-(\d+)/.exec(permintaan.nomor_nemo ?? '')?.[1] ?? String(next_no_memo_sequence))
         : String(next_no_memo_sequence);
@@ -100,7 +100,7 @@ export default function Form({ permintaan, divisi, barang_vendor, next_no_memo_s
     };
 
     const applyBarang = (index: number, kode: string) => {
-        const barang = barang_vendor.find((b) => b.kode_barang === kode);
+        const barang = barang_pengadaan.find((b) => b.kode_barang === kode);
         if (barang) {
             const items = [...data.items];
             items[index] = {
@@ -258,7 +258,7 @@ export default function Form({ permintaan, divisi, barang_vendor, next_no_memo_s
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead className="w-10">#</TableHead>
-                                                <TableHead className="min-w-60">Barang</TableHead>
+                                                <TableHead className="min-w-60">Barang Pengadaan</TableHead>
                                                 <TableHead className="min-w-48">Nama Barang</TableHead>
                                                 <TableHead className="min-w-28">Satuan</TableHead>
                                                 <TableHead className="w-24">Qty</TableHead>
@@ -274,16 +274,16 @@ export default function Form({ permintaan, divisi, barang_vendor, next_no_memo_s
                                                     </TableCell>
                                                     <TableCell>
                                                         <SearchableSelect
-                                                            options={barang_vendor.map((b) => ({
+                                                            options={barang_pengadaan.map((b) => ({
                                                                 value: b.kode_barang,
                                                                 label: `${b.kode_barang} - ${b.nama_barang}`,
-                                                                keywords: b.nama_barang,
+                                                                keywords: `${b.nama_barang} ${b.satuan}`,
                                                             }))}
                                                             value={item.kode_barang}
                                                             onChange={(value) => applyBarang(index, value)}
-                                                            placeholder="Cari kode atau nama barang..."
+                                                            placeholder="Cari kode atau nama barang pengadaan..."
                                                             searchPlaceholder="Ketik kode atau nama barang..."
-                                                            emptyText="Barang tidak ditemukan."
+                                                            emptyText="Barang pengadaan tidak ditemukan."
                                                         />
                                                     </TableCell>
                                                     <TableCell>

@@ -72,6 +72,43 @@ Type: files; Name: "{app}\KOPINKA-Service.xml"
 var
   KeepData: Boolean;
 
+function GetPowerShellPath(): String;
+var
+  Kandidat: String;
+begin
+  Kandidat := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if FileExists(Kandidat) then
+  begin
+    Result := Kandidat;
+    Exit;
+  end;
+
+  Kandidat := ExpandConstant('{win}\System32\WindowsPowerShell\v1.0\powershell.exe');
+  if FileExists(Kandidat) then
+  begin
+    Result := Kandidat;
+    Exit;
+  end;
+
+  Kandidat := ExpandConstant('{win}\SysWOW64\WindowsPowerShell\v1.0\powershell.exe');
+  if FileExists(Kandidat) then
+  begin
+    Result := Kandidat;
+    Exit;
+  end;
+
+  Result := 'powershell.exe';
+end;
+
+procedure GabungkanLog(const SourcePath, DestPath: String);
+var
+  Kode: Integer;
+begin
+  if FileExists(SourcePath) then
+    Exec('cmd.exe', '/C type "' + SourcePath + '" >> "' + DestPath + '"', '',
+      SW_HIDE, ewWaitUntilTerminated, Kode);
+end;
+
 function HapusData(): Boolean;
 begin
   Result := not KeepData;
@@ -99,25 +136,42 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  ResultCode: Integer;
-  Args: String;
-  LogPath: String;
+  ResultCode, ErrorCode: Integer;
+  Args, LogPath, OutputPath, CmdArgs, PsExe: String;
 begin
   if CurStep = ssPostInstall then
   begin
     WizardForm.StatusLabel.Caption := 'Menyiapkan database dan layanan KOPINKA...';
+    ForceDirectories(ExpandConstant('{commonappdata}\KOPINKA'));
     LogPath := ExpandConstant('{commonappdata}\KOPINKA\install.log');
-    Args := '-NoProfile -ExecutionPolicy Bypass -File "' +
+    OutputPath := ExpandConstant('{commonappdata}\KOPINKA\install-output.log');
+    PsExe := GetPowerShellPath();
+    Args := '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
       ExpandConstant('{app}\installer\install.ps1') + '" -AppDir "' +
       ExpandConstant('{app}') + '" -DataDir "' +
       ExpandConstant('{commonappdata}\KOPINKA') + '"';
 
-    if (not Exec('powershell.exe', Args, ExpandConstant('{app}'), SW_HIDE,
+    // Pastikan log selalu ada meskipun PowerShell gagal dijalankan.
+    SaveStringToFile(LogPath,
+      'Instalasi KOPINKA - ' + GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':') + #13#10 +
+      'Menjalankan: ' + PsExe + ' ' + Args + #13#10, False);
+    if FileExists(OutputPath) then
+      DeleteFile(OutputPath);
+
+    CmdArgs := '/C ""' + PsExe + '" ' + Args + ' > "' + OutputPath + '" 2>&1"';
+    if (not Exec('cmd.exe', CmdArgs, ExpandConstant('{app}'), SW_HIDE,
       ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
     begin
-      MsgBox('Penyiapan database atau layanan KOPINKA gagal.' + #13#10#13#10 +
-        'Periksa log instalasi di:' + #13#10 + LogPath, mbError, MB_OK);
+      GabungkanLog(OutputPath, LogPath);
+
+      MsgBox('Penyiapan database atau layanan KOPINKA gagal (kode ' +
+        IntToStr(ResultCode) + ').' + #13#10#13#10 +
+        'Log instalasi akan dibuka di:' + #13#10 + LogPath, mbError, MB_OK);
+      ShellExec('open', LogPath, '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
     end;
+
+    if FileExists(OutputPath) then
+      DeleteFile(OutputPath);
   end;
 end;
 

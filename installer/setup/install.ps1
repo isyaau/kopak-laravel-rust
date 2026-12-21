@@ -35,9 +35,20 @@ function Catat([string]$pesan) {
     Add-Content -LiteralPath $LogFile -Value ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $pesan) -Encoding UTF8
 }
 
+$script:GagalTercatat = $false
+
 function Gagal([string]$pesan) {
+    $script:GagalTercatat = $true
     Catat ("GAGAL: " + $pesan)
     throw $pesan
+}
+
+trap {
+    if (-not $script:GagalTercatat) {
+        Catat ("GAGAL: " + $_.Exception.Message)
+    }
+
+    exit 1
 }
 
 function Jalankan([string]$file, [string[]]$argumen) {
@@ -63,7 +74,7 @@ function Jalankan([string]$file, [string[]]$argumen) {
 
 function Port-Kosong([int]$port) {
     try {
-        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
+        $listener = New-Object System.Net.Sockets.TcpListener -ArgumentList @([System.Net.IPAddress]::Loopback, $port)
         $listener.Start()
         $listener.Stop()
 
@@ -303,11 +314,11 @@ try {
         }
 
         Catat 'Menjalankan migrasi database...'
-        Jalankan $Exe @('migrate', '-n')
+        Jalankan $Exe @('migrate', '--force', '-n')
 
         if ($fresh) {
             Catat 'Mengisi data awal dan akun administrator...'
-            Jalankan $Exe @('db:seed', '-n')
+            Jalankan $Exe @('db:seed', '--force', '-n')
         }
     }
     finally {

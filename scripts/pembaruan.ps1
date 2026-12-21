@@ -537,7 +537,7 @@ try {
 
             Langkah 'Menjalankan migrasi database' 88
             try {
-                Jalankan $ExePath @('migrate', '-n')
+                Jalankan $ExePath @('migrate', '--force', '-n')
             }
             catch {
                 Catat ("Peringatan migrasi: {0}" -f $_.Exception.Message)
@@ -553,7 +553,7 @@ try {
 
             Langkah 'Menjalankan migrasi database' 86
             try {
-                Jalankan $ExePath @('migrate', '-n')
+                Jalankan $ExePath @('migrate', '--force', '-n')
             }
             catch {
                 Catat ("Peringatan migrasi: {0}" -f $_.Exception.Message)

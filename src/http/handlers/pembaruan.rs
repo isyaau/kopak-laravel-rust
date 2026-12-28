@@ -528,7 +528,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> Page {
     )
 }
 
-pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
     if !boleh_update(&user) {
         laravel::abort!(403);
     }
@@ -536,7 +536,7 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
     if baca_status().state == "running" && proses_masih_segar() {
         inertia::flash("toast_error", "Pembaruan sedang berjalan. Tunggu hingga selesai.")?;
 
-        return Ok(redirect!(index));
+        return Ok(Response::new(redirect!(index)));
     }
 
     let awal = UpdateStatus {
@@ -567,22 +567,14 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
 
         inertia::flash("toast_error", format!("Pembaruan tidak dapat dimulai: {pesan}"))?;
 
-        return Ok(redirect!(index));
+        return Ok(Response::new(redirect!(index)));
     }
 
-    inertia::flash(
-        "toast",
-        if mode_terpasang() {
-            "Pembaruan dimulai. Installer akan diunduh lalu dipasang otomatis; layanan KOPINKA akan berhenti sebentar dan menyala kembali."
-        } else {
-            "Pembaruan dimulai. Server akan restart otomatis; halaman ini akan memantau prosesnya."
-        },
-    )?;
-
-    Ok(redirect!(index))
+    // Halaman progres statis di public/ tetap tampil walau layanan berhenti sementara.
+    Ok(Response::new(inertia::location("/pembaruan-proses.html")?))
 }
 
-pub async fn rollback(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+pub async fn rollback(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
     if !boleh_update(&user) {
         laravel::abort!(403);
     }
@@ -593,7 +585,7 @@ pub async fn rollback(Authenticated(user): Authenticated<User>) -> laravel::Resu
             "Salinan versi sebelumnya tidak tersedia. Rollback tidak dapat dijalankan.",
         )?;
 
-        return Ok(redirect!(index));
+        return Ok(Response::new(redirect!(index)));
     }
 
     if baca_status().state == "running" && proses_masih_segar() {
@@ -602,7 +594,7 @@ pub async fn rollback(Authenticated(user): Authenticated<User>) -> laravel::Resu
             "Pembaruan sedang berjalan. Tunggu hingga selesai sebelum melakukan rollback.",
         )?;
 
-        return Ok(redirect!(index));
+        return Ok(Response::new(redirect!(index)));
     }
 
     let awal = UpdateStatus {
@@ -633,15 +625,10 @@ pub async fn rollback(Authenticated(user): Authenticated<User>) -> laravel::Resu
 
         inertia::flash("toast_error", format!("Rollback tidak dapat dimulai: {pesan}"))?;
 
-        return Ok(redirect!(index));
+        return Ok(Response::new(redirect!(index)));
     }
 
-    inertia::flash(
-        "toast",
-        "Rollback dimulai. Aplikasi akan dikembalikan ke versi sebelumnya; server berhenti sebentar lalu menyala kembali.",
-    )?;
-
-    Ok(redirect!(index))
+    Ok(Response::new(inertia::location("/pembaruan-proses.html")?))
 }
 
 pub async fn status() -> Json<UpdateStatus> {

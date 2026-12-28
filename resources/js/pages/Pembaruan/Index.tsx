@@ -190,6 +190,10 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
     }, [statusAwal]);
 
     useEffect(() => {
+        if (statusAwal.state === 'running') bukaHalamanProses();
+    }, [statusAwal.state]);
+
+    useEffect(() => {
         if (!sedangBerjalan) return;
 
         let aktif = true;
@@ -222,6 +226,12 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
             window.clearInterval(timer);
         };
     }, [sedangBerjalan]);
+
+    // Pembaruan/rollback/pemulihan memakai halaman progres statis di public/
+    // agar dialog tetap hidup saat layanan KOPINKA dihentikan sementara.
+    const bukaHalamanProses = () => {
+        window.location.assign('/pembaruan-proses.html');
+    };
 
     const mulaiUpdate = () => {
         setTerputus(false);

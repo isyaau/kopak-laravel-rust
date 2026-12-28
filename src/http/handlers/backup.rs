@@ -251,14 +251,14 @@ async fn berkas_cadangan_valid(path: &Path) -> bool {
     berkas.read_exact(&mut magic).await.is_ok() && &magic == b"PGDMP"
 }
 
-fn mulai_pemulihan(nama: &str, path: &Path) -> laravel::Result<Redirect> {
+fn mulai_pemulihan(nama: &str, path: &Path) -> laravel::Result<Response> {
     if pembaruan::baca_status().state == "running" && pembaruan::proses_masih_segar() {
         inertia::flash(
             "toast_error",
             "Pembaruan atau pemulihan sedang berjalan. Tunggu hingga selesai.",
         )?;
 
-        return Ok(Redirect::to("/pembaruan"));
+        return Ok(Response::new(Redirect::to("/pembaruan")));
     }
 
     let awal = UpdateStatus {
@@ -289,21 +289,16 @@ fn mulai_pemulihan(nama: &str, path: &Path) -> laravel::Result<Redirect> {
 
         inertia::flash("toast_error", format!("Pemulihan tidak dapat dimulai: {pesan}"))?;
 
-        return Ok(Redirect::to("/pembaruan"));
+        return Ok(Response::new(Redirect::to("/pembaruan")));
     }
 
-    inertia::flash(
-        "toast",
-        "Pemulihan database dimulai. Server akan restart otomatis; halaman ini akan memantau prosesnya.",
-    )?;
-
-    Ok(Redirect::to("/pembaruan"))
+    Ok(Response::new(inertia::location("/pembaruan-proses.html")?))
 }
 
 pub async fn restore(
     Params(nama): Params<String>,
     Authenticated(user): Authenticated<User>,
-) -> laravel::Result<Redirect> {
+) -> laravel::Result<Response> {
     if !pembaruan::boleh_update(&user) {
         laravel::abort!(403);
     }
@@ -320,7 +315,7 @@ pub async fn restore(
 pub async fn upload(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<UnggahCadangan>,
-) -> laravel::Result<Redirect> {
+) -> laravel::Result<Response> {
     if !pembaruan::boleh_update(&user) {
         laravel::abort!(403);
     }
@@ -331,7 +326,7 @@ pub async fn upload(
             "Pembaruan atau pemulihan sedang berjalan. Tunggu hingga selesai.",
         )?;
 
-        return Ok(Redirect::to("/pembaruan"));
+        return Ok(Response::new(Redirect::to("/pembaruan")));
     }
 
     if !berkas_cadangan_valid(form.backup.path()).await {
@@ -340,7 +335,7 @@ pub async fn upload(
             "Berkas bukan cadangan database KOPINKA yang valid. Gunakan berkas .dump hasil unduhan dari halaman ini.",
         )?;
 
-        return Ok(Redirect::to("/pembaruan"));
+        return Ok(Response::new(Redirect::to("/pembaruan")));
     }
 
     let dir = direktori();
@@ -348,7 +343,7 @@ pub async fn upload(
     if let Err(error) = std::fs::create_dir_all(&dir) {
         inertia::flash("toast_error", format!("Folder cadangan tidak dapat dibuat: {error}"))?;
 
-        return Ok(Redirect::to("/pembaruan"));
+        return Ok(Response::new(Redirect::to("/pembaruan")));
     }
 
     let waktu = laravel::now().format("%Y%m%d-%H%M%S").to_string();
@@ -365,7 +360,7 @@ pub async fn upload(
     if let Err(error) = tokio::fs::copy(form.backup.path(), &path).await {
         inertia::flash("toast_error", format!("Berkas cadangan tidak dapat disimpan: {error}"))?;
 
-        return Ok(Redirect::to("/pembaruan"));
+        return Ok(Response::new(Redirect::to("/pembaruan")));
     }
 
     mulai_pemulihan(&nama, &path)

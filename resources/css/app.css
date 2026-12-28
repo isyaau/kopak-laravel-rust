@@ -242,9 +242,10 @@ textarea:focus-visible {
 /* ===== Surat: cetak (PO & SJN) =====
    Modal `.surat-modal` berisi `.surat-sheet`.
    Di layar, `.surat-preview` menampilkan pratinjau kertas A4.
-   Saat dicetak, `.surat-print-frame` (tabel) dipakai agar browser mengulang
-   header (`thead`) dan footer (`tfoot`) di setiap halaman, sementara konten
-   mengalir di antara keduanya tanpa tertutup atau terpotong.
+   Saat dicetak, header & footer dipasang `position: fixed` agar selalu
+   menempel di tepi atas/bawah kertas pada setiap halaman. Tabel
+   `.surat-print-frame` menyediakan baris spacer `thead`/`tfoot` yang
+   diulang di setiap halaman sehingga konten tidak menabrak header/footer.
 */
 .surat-sheet {
     width: 210mm; /* A4 penuh; pratinjau modal = hasil cetak */
@@ -267,7 +268,8 @@ textarea:focus-visible {
     padding-top: 15mm;
 }
 
-.surat-print-frame {
+.surat-print,
+.surat-bulk-print-chrome {
     display: none;
 }
 
@@ -1254,8 +1256,7 @@ textarea:focus-visible {
         box-shadow: none;
         margin: 0;
         padding: 0 !important;
-        /* 296mm (bukan 297mm) agar pembulatan browser tidak menambah halaman kosong. */
-        min-height: 296mm;
+        min-height: 0 !important;
         background: #fff !important;
     }
 
@@ -1263,12 +1264,45 @@ textarea:focus-visible {
         display: none !important;
     }
 
-    /* Tabel cetak: header/footer menjadi table-header/footer-group sehingga
-       otomatis diulang di setiap halaman oleh browser (termasuk Edge/Chrome). */
+    .surat-print,
+    .surat-bulk-print-chrome {
+        display: block !important;
+    }
+
+    /* Header & footer menempel ke tepi kertas dan otomatis diulang browser
+       di setiap halaman cetak (termasuk halaman terakhir yang pendek). */
+    .surat-print-header {
+        position: fixed !important;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 5;
+    }
+
+    .surat-print-footer {
+        position: fixed !important;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 5;
+    }
+
+    .surat-print-header .surat-header {
+        position: static;
+        padding: 8mm 15mm 0;
+    }
+
+    .surat-print-footer .surat-footer {
+        position: static;
+        padding: 0 15mm 6mm;
+    }
+
+    /* Tabel cetak: thead/tfoot hanya berisi spacer setinggi header/footer.
+       Baris spacer diulang di setiap halaman sehingga konten selalu berhenti
+       sebelum area footer dan tidak pernah tertimpa. */
     .surat-print-frame {
         display: table !important;
         width: 100% !important;
-        height: 296mm;
         border-collapse: collapse;
         table-layout: fixed;
     }
@@ -1297,25 +1331,20 @@ textarea:focus-visible {
         page-break-inside: auto !important;
     }
 
-    .surat-print-frame .surat-header {
-        position: static;
-        padding: 8mm 15mm 6mm;
+    .surat-print-head-space {
+        height: 28mm;
     }
 
-    .surat-print-frame .surat-footer {
-        position: relative;
-        bottom: auto;
-        left: auto;
-        right: auto;
-        padding: 4mm 15mm 6mm;
-    }
-
-    .surat-print-frame .surat-print-body {
-        padding: 0 15mm !important;
-    }
-
-    .surat-print-frame .surat-print-plain-space {
+    .surat-print-head-plain-space {
         height: 15mm;
+    }
+
+    .surat-print-foot-space {
+        height: 34mm;
+    }
+
+    .surat-print-body {
+        padding: 0 15mm !important;
     }
 
     /* Cetak massal: tiap surat mulai di halaman baru, tanpa jarak layar. */

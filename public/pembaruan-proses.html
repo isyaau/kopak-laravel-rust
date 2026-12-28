@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="id">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <title>Pembaruan KOPINKA</title>
+        <link rel="icon" type="image/png" href="/images/kopinka-logo-square.png" />
+        <style>
+            :root {
+                --bg: #f4f5f8;
+                --card: #ffffff;
+                --text: #1f2328;
+                --muted: #5c6672;
+                --border: #e3e6ec;
+                --primary: #c92a1b;
+                --primary-soft: #fce8e5;
+                --success: #1f8a54;
+                --success-soft: #e6f5ec;
+                --warning: #9a6208;
+                --warning-soft: #fff5df;
+                --danger: #b42318;
+                --danger-soft: #fdecea;
+                --track: #e9ecf1;
+                --shadow: 0 24px 70px rgba(15, 23, 42, 0.16);
+            }
+
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --bg: #111419;
+                    --card: #1a1e25;
+                    --text: #f0f2f5;
+                    --muted: #a3acb8;
+                    --border: #2c323c;
+                    --primary: #e25746;
+                    --primary-soft: #3a201c;
+                    --success: #58c98a;
+                    --success-soft: #173123;
+                    --warning: #f0b451;
+                    --warning-soft: #352813;
+                    --danger: #f27a70;
+                    --danger-soft: #3a1d1b;
+                    --track: #2a3039;
+                    --shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+                }
+            }
+
+            * {
+                box-sizing: border-box;
+            }
+
+            [hidden] {
+                display: none !important;
+            }
+
+            html,
+            body {
+                height: 100%;
+                margin: 0;
+            }
+
+            body {
+                display: grid;
+                place-items: center;
+                padding: 24px;
+                background: radial-gradient(circle at 50% 0%, rgba(201, 42, 27, 0.09), transparent 42%), var(--bg);
+                color: var(--text);
+                font-family: 'Instrument Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+                font-size: 14px;
+                line-height: 1.5;
+            }
+
+            .dialog {
+                width: min(100%, 520px);
+                padding: 28px;
+                border: 1px solid var(--border);
+                border-radius: 20px;
+                background: var(--card);
+                box-shadow: var(--shadow);
+            }
+
+            .dialog-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 16px;
+                margin-bottom: 24px;
+            }
+
+            .logo {
+                display: block;
+                width: 132px;
+                height: auto;
+            }
+
+            .badge {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-width: 56px;
+                padding: 5px 11px;
+                border-radius: 999px;
+                background: var(--primary-soft);
+                color: var(--primary);
+                font-size: 12px;
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .hero {
+                display: flex;
+                align-items: flex-start;
+                gap: 14px;
+            }
+
+            .status-icon {
+                position: relative;
+                display: grid;
+                flex: 0 0 auto;
+                place-items: center;
+                width: 44px;
+                height: 44px;
+                border-radius: 999px;
+                background: var(--primary-soft);
+                color: var(--primary);
+            }
+
+            .status-icon svg {
+                width: 22px;
+                height: 22px;
+            }
+
+            .spinner {
+                display: none;
+                width: 21px;
+                height: 21px;
+                border: 2.5px solid currentColor;
+                border-top-color: transparent;
+                border-radius: 999px;
+                animation: spin 0.8s linear infinite;
+            }
+
+            .status-icon[data-state='running'] .spinner {
+                display: block;
+            }
+
+            .status-icon[data-state='success'] {
+                background: var(--success-soft);
+                color: var(--success);
+            }
+
+            .status-icon[data-state='failed'] {
+                background: var(--danger-soft);
+                color: var(--danger);
+            }
+
+            .ikon-sukses,
+            .ikon-gagal {
+                display: none;
+            }
+
+            .status-icon[data-state='success'] .ikon-sukses,
+            .status-icon[data-state='failed'] .ikon-gagal {
+                display: block;
+            }
+
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            h1 {
+                margin: 0;
+                font-size: 18px;
+                font-weight: 700;
+                letter-spacing: -0.01em;
+            }
+
+            .langkah {
+                min-height: 42px;
+                margin: 5px 0 0;
+                color: var(--muted);
+                font-size: 13.5px;
+                overflow-wrap: anywhere;
+            }
+
+            .progress {
+                position: relative;
+                height: 10px;
+                margin-top: 22px;
+                overflow: hidden;
+                border-radius: 999px;
+                background: var(--track);
+            }
+
+            .progress-fill {
+                height: 100%;
+                border-radius: inherit;
+                background: var(--primary);
+                transition:
+                    width 0.45s ease,
+                    background-color 0.3s ease;
+            }
+
+            .dialog[data-state='success'] .progress-fill {
+                background: var(--success);
+            }
+
+            .dialog[data-state='failed'] .progress-fill {
+                background: var(--danger);
+            }
+
+            .dialog[data-state='running'] .progress::after {
+                position: absolute;
+                inset: 0;
+                background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+                content: '';
+                animation: shimmer 1.6s ease-in-out infinite;
+            }
+
+            @keyframes shimmer {
+                from {
+                    transform: translateX(-100%);
+                }
+                to {
+                    transform: translateX(100%);
+                }
+            }
+
+            .progress-meta {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 12px;
+                margin-top: 9px;
+                color: var(--muted);
+                font-size: 12px;
+            }
+
+            .progress-meta .persen {
+                flex: 0 0 auto;
+                color: var(--text);
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .note {
+                display: flex;
+                gap: 8px;
+                margin-top: 14px;
+                padding: 10px 12px;
+                border: 1px solid transparent;
+                border-radius: 12px;
+                font-size: 12.5px;
+                line-height: 1.55;
+            }
+
+            .note-warn {
+                border-color: rgba(154, 98, 8, 0.28);
+                background: var(--warning-soft);
+                color: var(--warning);
+            }
+
+            .note-success {
+                border-color: rgba(31, 138, 84, 0.28);
+                background: var(--success-soft);
+                color: var(--success);
+            }
+
+            .note-danger {
+                border-color: rgba(180, 35, 24, 0.28);
+                background: var(--danger-soft);
+                color: var(--danger);
+            }
+
+            .note-info {
+                border-color: var(--border);
+                background: var(--bg);
+                color: var(--muted);
+            }
+
+            details.log {
+                margin-top: 16px;
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                background: var(--bg);
+            }
+
+            details.log summary {
+                padding: 9px 12px;
+                color: var(--muted);
+                font-size: 12px;
+                font-weight: 600;
+                cursor: pointer;
+                user-select: none;
+            }
+
+            details.log pre {
+                max-height: 180px;
+                margin: 0;
+                padding: 0 12px 12px;
+                overflow: auto;
+                color: var(--muted);
+                font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace;
+                font-size: 11px;
+                line-height: 1.6;
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
+
+            .actions {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: flex-end;
+                gap: 8px;
+                margin-top: 20px;
+            }
+
+            .actions:empty {
+                display: none;
+            }
+
+            .btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 38px;
+                padding: 8px 16px;
+                border: 1px solid transparent;
+                border-radius: 10px;
+                font: inherit;
+                font-size: 13px;
+                font-weight: 600;
+                text-decoration: none;
+                cursor: pointer;
+                transition:
+                    background-color 0.15s ease,
+                    border-color 0.15s ease,
+                    opacity 0.15s ease;
+            }
+
+            .btn-primary {
+                background: var(--primary);
+                color: #fff;
+            }
+
+            .btn-primary:hover {
+                filter: brightness(0.94);
+            }
+
+            .btn-outline {
+                border-color: var(--border);
+                background: var(--card);
+                color: var(--text);
+            }
+
+            .btn-outline:hover {
+                background: var(--bg);
+            }
+        </style>
+    </head>
+    <body>
+        <main class="dialog" id="dialog" data-state="running" role="dialog" aria-modal="true" aria-labelledby="judul">
+            <header class="dialog-head">
+                <img class="logo" src="/images/kopinka-logo.png" alt="KOPINKA" />
+                <span class="badge" id="persen-atas">2%</span>
+            </header>
+
+            <section class="hero">
+                <div class="status-icon" id="status-ikon" data-state="running" aria-hidden="true">
+                    <span class="spinner"></span>
+                    <svg
+                        class="ikon-sukses"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                    <svg
+                        class="ikon-gagal"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    >
+                        <path d="M18 6 6 18" />
+                        <path d="m6 6 12 12" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 id="judul">Pembaruan sedang berjalan</h1>
+                    <p class="langkah" id="langkah">Menyiapkan pembaruan...</p>
+                </div>
+            </section>
+
+            <div
+                class="progress"
+                id="progress"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="2"
+            >
+                <div class="progress-fill" id="bar" style="width: 2%"></div>
+            </div>
+            <div class="progress-meta">
+                <span id="info">Pembaruan berjalan di latar belakang. Jangan matikan komputer.</span>
+                <span class="persen" id="persen">2%</span>
+            </div>
+
+            <div class="note note-warn" id="koneksi" hidden></div>
+            <div class="note" id="rollback" hidden></div>
+
+            <details class="log" id="log-wrap">
+                <summary>Lihat log pembaruan</summary>
+                <pre id="log">Menunggu proses dimulai...</pre>
+            </details>
+
+            <footer class="actions">
+                <a class="btn btn-outline" id="btn-kembali" href="/pembaruan" hidden>Kembali ke Halaman Pembaruan</a>
+                <a class="btn btn-primary" id="btn-buka" href="/" hidden>Buka KOPINKA</a>
+            </footer>
+        </main>
+
+        <script>
+            (() => {
+                const el = (id) => document.getElementById(id);
+                const dialog = el('dialog');
+                const ikon = el('status-ikon');
+                const judul = el('judul');
+                const langkah = el('langkah');
+                const info = el('info');
+                const progress = el('progress');
+                const bar = el('bar');
+                const persen = el('persen');
+                const persenAtas = el('persen-atas');
+                const koneksi = el('koneksi');
+                const rollback = el('rollback');
+                const logWrap = el('log-wrap');
+                const log = el('log');
+                const btnBuka = el('btn-buka');
+                const btnKembali = el('btn-kembali');
+
+                const statusUrl = '/pembaruan/status';
+                let selesai = false;
+                let terputus = false;
+                let mulaiPutus = 0;
+                let dataTerakhir = null;
+
+                const modeDari = (data) => {
+                    if (!data) return 'update';
+                    if (data.mode === 'rollback') return 'rollback';
+                    if (data.mode === 'restore') return 'restore';
+                    if (String(data.rollback || '').trim() && data.mode !== 'update') return 'rollback';
+                    return 'update';
+                };
+
+                const judulUntuk = (data) => {
+                    const mode = modeDari(data);
+                    if (data.state === 'success') {
+                        if (mode === 'rollback') return 'Rollback berhasil';
+                        if (mode === 'restore') return 'Pemulihan database berhasil';
+                        return 'Pembaruan berhasil';
+                    }
+                    if (data.state === 'failed') {
+                        const kecil = String(data.rollback || '').toLowerCase();
+                        const dipulihkan =
+                            (mode !== 'rollback' && kecil.includes('berhasil') && !kecil.includes('gagal')) ||
+                            data.step?.toLowerCase().includes('dikembalikan');
+
+                        if (mode === 'rollback') return 'Rollback gagal';
+                        if (mode === 'restore') return 'Pemulihan database gagal';
+                        return dipulihkan ? 'Pembaruan gagal — versi sebelumnya dipulihkan' : 'Pembaruan gagal';
+                    }
+                    if (mode === 'rollback') return 'Rollback sedang berjalan';
+                    if (mode === 'restore') return 'Pemulihan database sedang berjalan';
+                    if (data.state === 'idle') return 'Tidak ada proses pembaruan';
+                    return 'Pembaruan sedang berjalan';
+                };
+
+                const rollbackDipulihkan = (data) => {
+                    const kecil = String(data.rollback || '').toLowerCase();
+                    return (
+                        data.state === 'failed' &&
+                        modeDari(data) !== 'rollback' &&
+                        ((kecil.includes('berhasil') && !kecil.includes('gagal')) ||
+                            String(data.step || '')
+                                .toLowerCase()
+                                .includes('dikembalikan'))
+                    );
+                };
+
+                const tampilkanProgres = (nilai) => {
+                    const angka = Math.min(100, Math.max(0, Number(nilai) || 0));
+                    bar.style.width = angka + '%';
+                    progress.setAttribute('aria-valuenow', String(angka));
+                    persen.textContent = angka + '%';
+                    persenAtas.textContent = angka + '%';
+                };
+
+                const tampilkanRollback = (data) => {
+                    const teks = String(data.rollback || '').trim();
+                    if (!teks) {
+                        rollback.hidden = true;
+                        return;
+                    }
+                    const kecil = teks.toLowerCase();
+                    const berhasil = kecil.includes('berhasil') && !kecil.includes('gagal');
+                    const gagal = kecil.includes('gagal');
+                    rollback.className = 'note ' + (berhasil ? 'note-success' : gagal ? 'note-danger' : 'note-info');
+                    rollback.textContent = teks;
+                    rollback.hidden = false;
+                };
+
+                const tampilkanLog = (data) => {
+                    const baris = Array.isArray(data.log) ? data.log : [];
+                    if (baris.length === 0) {
+                        log.textContent = 'Menunggu log...';
+                        return;
+                    }
+                    const dekatBawah = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+                    log.textContent = baris.join('\n');
+                    if (dekatBawah || logWrap.open) log.scrollTop = log.scrollHeight;
+                };
+
+                const tampilkanTerputus = () => {
+                    if (selesai) return;
+                    const detik = Math.max(0, Math.floor((Date.now() - mulaiPutus) / 1000));
+                    const progressTerakhir = Number(dataTerakhir && dataTerakhir.progress) || 0;
+
+                    if (progressTerakhir >= 60) {
+                        langkah.textContent = 'Memasang pembaruan... layanan KOPINKA dihentikan sementara.';
+                    } else {
+                        langkah.textContent = 'Menunggu layanan KOPINKA tersedia kembali...';
+                    }
+
+                    koneksi.className = 'note note-warn';
+                    if (detik >= 600) {
+                        koneksi.textContent =
+                            'Proses berlangsung lebih lama dari biasanya. Pembaruan tetap berjalan di latar belakang; dialog akan tersambung kembali saat layanan siap.';
+                    } else {
+                        koneksi.textContent =
+                            'Aplikasi sedang dihentikan sementara untuk pemasangan. Jendela ini akan otomatis tersambung kembali setelah layanan KOPINKA menyala.';
+                    }
+                    koneksi.hidden = false;
+                };
+
+                const terapkan = (data) => {
+                    const state = data.state || 'idle';
+                    const mode = modeDari(data);
+
+                    dialog.dataset.state =
+                        state === 'running'
+                            ? 'running'
+                            : state === 'success'
+                              ? 'success'
+                              : state === 'failed'
+                                ? 'failed'
+                                : 'idle';
+                    ikon.dataset.state = dialog.dataset.state;
+
+                    judul.textContent = judulUntuk(data);
+                    langkah.textContent = data.step || (state === 'running' ? 'Sedang diproses...' : '');
+                    tampilkanProgres(data.progress);
+                    tampilkanRollback(data);
+                    tampilkanLog(data);
+
+                    if (state === 'running') {
+                        selesai = false;
+                        terputus = false;
+                        koneksi.hidden = true;
+                        btnBuka.hidden = true;
+                        btnKembali.hidden = true;
+                        info.textContent = 'Pembaruan berjalan di latar belakang. Jangan matikan komputer.';
+                        return;
+                    }
+
+                    if (state === 'success') {
+                        selesai = true;
+                        terputus = false;
+                        tampilkanProgres(100);
+                        koneksi.hidden = true;
+                        if (mode === 'rollback') {
+                            langkah.textContent = data.step || 'Aplikasi dikembalikan ke versi sebelumnya.';
+                        } else if (mode === 'restore') {
+                            langkah.textContent = data.step || 'Database berhasil dipulihkan dari cadangan.';
+                        } else {
+                            langkah.textContent = data.step || 'Aplikasi sudah memakai versi terbaru.';
+                        }
+                        info.textContent = 'Proses selesai. Aplikasi siap dibuka kembali.';
+                        btnBuka.hidden = false;
+                        btnKembali.hidden = true;
+                        return;
+                    }
+
+                    if (state === 'failed') {
+                        selesai = true;
+                        terputus = false;
+                        koneksi.hidden = true;
+                        langkah.textContent = data.error
+                            ? data.step + ' — ' + data.error
+                            : data.step || 'Terjadi kesalahan.';
+                        info.textContent = 'Proses gagal. Periksa log di bawah untuk detailnya.';
+                        logWrap.open = true;
+                        btnBuka.hidden = !rollbackDipulihkan(data);
+                        btnKembali.hidden = false;
+                        return;
+                    }
+
+                    if (state === 'idle') {
+                        selesai = true;
+                        terputus = false;
+                        koneksi.hidden = true;
+                        tampilkanProgres(0);
+                        info.textContent = 'Tidak ada proses pembaruan aktif saat ini.';
+                        btnBuka.hidden = false;
+                        btnKembali.hidden = false;
+                        return;
+                    }
+
+                    selesai = false;
+                    koneksi.hidden = true;
+                    btnBuka.hidden = true;
+                    btnKembali.hidden = true;
+                    info.textContent = 'Menunggu status pembaruan...';
+                };
+
+                const periksa = async () => {
+                    try {
+                        const response = await fetch(statusUrl + '?t=' + Date.now(), {
+                            headers: {
+                                Accept: 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            credentials: 'same-origin',
+                            cache: 'no-store',
+                        });
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        const contentType = response.headers.get('content-type') || '';
+                        if (!contentType.includes('application/json')) throw new Error('Bukan respons JSON');
+
+                        const data = await response.json();
+                        terputus = false;
+                        dataTerakhir = data;
+                        terapkan(data);
+                    } catch (_) {
+                        if (!terputus) {
+                            terputus = true;
+                            mulaiPutus = Date.now();
+                        }
+                        tampilkanTerputus();
+                    } finally {
+                        if (!selesai) window.setTimeout(periksa, 1000);
+                    }
+                };
+
+                periksa();
+            })();
+        </script>
+    </body>
+</html>

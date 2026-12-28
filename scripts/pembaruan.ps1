@@ -345,6 +345,49 @@ function Pastikan-PostgreSQL {
     }
 }
 
+function Hentikan-Layanan-Tertunda([string]$nama, [int]$detik = 45) {
+    $layanan = Get-Service -Name $nama -ErrorAction SilentlyContinue
+
+    if (-not $layanan) { return }
+
+    if ($layanan.Status -ne 'Stopped') {
+        Catat ("Menghentikan layanan {0}..." -f $nama)
+
+        try { Stop-Service -Name $nama -Force -ErrorAction SilentlyContinue } catch { }
+
+        for ($i = 0; $i -lt $detik; $i++) {
+            $layanan = Get-Service -Name $nama -ErrorAction SilentlyContinue
+
+            if (-not $layanan -or $layanan.Status -eq 'Stopped') { break }
+            Start-Sleep -Seconds 1
+        }
+    }
+}
+
+function Hentikan-Aplikasi-Terpasang {
+    # Urutan penting: KOPINKA bergantung pada KOPINKA-PostgreSQL.
+    Hentikan-Layanan-Tertunda 'KOPINKA' 45
+    Hentikan-Layanan-Tertunda 'KOPINKA-PostgreSQL' 45
+
+    $prefix = (Resolve-Path -LiteralPath $ProjectDir).Path.TrimEnd('\') + '\'
+    $namaProses = @('postgres.exe', 'pg_ctl.exe', 'koperasi-rust.exe', 'KOPINKA-Service.exe', 'kopinka-launcher.exe')
+
+    for ($i = 0; $i -lt 20; $i++) {
+        $sisa = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+            $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and
+            ($namaProses -contains $_.Name)
+        })
+
+        if ($sisa.Count -eq 0) { break }
+
+        foreach ($proses in $sisa) {
+            Stop-Process -Id $proses.ProcessId -Force -ErrorAction SilentlyContinue
+        }
+
+        Start-Sleep -Seconds 1
+    }
+}
+
 function Cadangkan-Aplikasi([string]$dbBackup) {
     $folderSementara = $script:FolderRollback + '.tmp'
 
@@ -907,8 +950,11 @@ try {
         Langkah ('Mengunduh installer {0}' -f $rilis.tag_name) 34
         $berkasInstaller = Unduh-Installer $rilis
 
-        Langkah 'Memasang pembaruan' 62
+        Langkah 'Menghentikan aplikasi sebelum pemasangan' 60
         $script:InstallerDimulai = $true
+        Hentikan-Aplikasi-Terpasang
+
+        Langkah 'Memasang pembaruan' 62
         Pasang-Installer $berkasInstaller
 
         Langkah 'Menunggu layanan KOPINKA menyala kembali' 84

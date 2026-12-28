@@ -54,38 +54,48 @@ export function PrintModal({ title, description, showHeader = true, children, on
                             <SuratFooter />
                         </div>
 
-                        {/* Tabel khusus cetak: thead/tfoot diulang browser di setiap halaman. */}
-                        <table className="surat-print-frame">
-                            {showHeader ? (
+                        <div className="surat-print">
+                            {/* Header & footer fixed menempel di tepi kertas tiap halaman. */}
+                            {showHeader && (
+                                <div className="surat-print-header">
+                                    <SuratHeader />
+                                </div>
+                            )}
+
+                            {/* Tabel cetak: thead/tfoot berisi spacer yang diulang tiap halaman
+                                agar konten tidak menabrak header/footer. */}
+                            <table className="surat-print-frame">
                                 <thead>
                                     <tr>
                                         <td>
-                                            <SuratHeader />
+                                            <div
+                                                className={
+                                                    showHeader
+                                                        ? 'surat-print-head-space'
+                                                        : 'surat-print-head-plain-space'
+                                                }
+                                            />
                                         </td>
                                     </tr>
                                 </thead>
-                            ) : (
-                                <thead className="surat-print-head-plain">
+                                <tbody>
+                                    <tr>
+                                        <td className="surat-print-body">{children}</td>
+                                    </tr>
+                                </tbody>
+                                <tfoot>
                                     <tr>
                                         <td>
-                                            <div className="surat-print-plain-space" />
+                                            <div className="surat-print-foot-space" />
                                         </td>
                                     </tr>
-                                </thead>
-                            )}
-                            <tbody>
-                                <tr>
-                                    <td className="surat-print-body">{children}</td>
-                                </tr>
-                            </tbody>
-                            <tfoot>
-                                <tr>
-                                    <td>
-                                        <SuratFooter />
-                                    </td>
-                                </tr>
-                            </tfoot>
-                        </table>
+                                </tfoot>
+                            </table>
+
+                            <div className="surat-print-footer">
+                                <SuratFooter />
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -142,6 +152,16 @@ export function PrintSheetsModal({
                     </div>
 
                     <div className="surat-bulk-sheets">
+                        {/* Satu set header/footer fixed dipakai bersama untuk semua halaman cetak. */}
+                        <div className="surat-bulk-print-chrome">
+                            <div className="surat-print-header">
+                                <SuratHeader />
+                            </div>
+                            <div className="surat-print-footer">
+                                <SuratFooter />
+                            </div>
+                        </div>
+
                         {sheets.map((sheet, index) => (
                             <div key={index} className="surat-sheet surat-sheet--bulk">
                                 <div className="surat-preview">
@@ -150,27 +170,29 @@ export function PrintSheetsModal({
                                     <SuratFooter />
                                 </div>
 
-                                <table className="surat-print-frame">
-                                    <thead>
-                                        <tr>
-                                            <td>
-                                                <SuratHeader />
-                                            </td>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <td className="surat-print-body">{sheet}</td>
-                                        </tr>
-                                    </tbody>
-                                    <tfoot>
-                                        <tr>
-                                            <td>
-                                                <SuratFooter />
-                                            </td>
-                                        </tr>
-                                    </tfoot>
-                                </table>
+                                <div className="surat-print">
+                                    <table className="surat-print-frame">
+                                        <thead>
+                                            <tr>
+                                                <td>
+                                                    <div className="surat-print-head-space" />
+                                                </td>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td className="surat-print-body">{sheet}</td>
+                                            </tr>
+                                        </tbody>
+                                        <tfoot>
+                                            <tr>
+                                                <td>
+                                                    <div className="surat-print-foot-space" />
+                                                </td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
                             </div>
                         ))}
                     </div>

@@ -81,10 +81,11 @@ Ikon tersebut membuka browser ke aplikasi. Tidak perlu menjalankan perintah apa 
 
 ## Pembaruan
 
-- **Pembaruan satu klik** tersedia di halaman *Pembaruan Aplikasi* untuk administrator: aplikasi mengunduh installer resmi dari GitHub Releases, mencadangkan database, lalu memasangnya otomatis.
+- **Pembaruan satu klik** tersedia di halaman *Pembaruan Aplikasi* untuk administrator: aplikasi mengunduh installer resmi dari GitHub Releases, mencadangkan database, menghentikan layanan, lalu memasangnya otomatis.
+- Saat pembaruan/rollback/pemulihan berjalan, browser berpindah ke dialog progres khusus (`/pembaruan-proses.html`) yang tetap tampil meskipun layanan KOPINKA dihentikan sementara, dan otomatis tersambung kembali setelah aplikasi menyala.
 - **Cadangan database** dan **pemulihan** tetap berfungsi pada versi terpasang.
 - Database, `.env`, dan cadangan dipertahankan saat pembaruan maupun instalasi ulang.
-- Jika pembaruan otomatis gagal, jalankan `KOPINKA-Setup-<versi>.exe` terbaru secara manual. Data tetap aman.
+- Jika pembaruan otomatis gagal, aplikasi mengembalikan versi sebelumnya secara otomatis (rollback) bila memungkinkan. Bila tidak, jalankan `KOPINKA-Setup-<versi>.exe` terbaru secara manual. Data tetap aman.
 
 ### Menyiapkan Rilis agar Bisa Diperbarui Satu Klik
 

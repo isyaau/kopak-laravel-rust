@@ -122,15 +122,62 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
+  PsExe, ScriptPath, ScriptContent: String;
 begin
-  // Hentikan layanan sebelum berkas program diganti.
-  Exec('sc.exe', 'stop KOPINKA', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('sc.exe', 'stop KOPINKA-PostgreSQL', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Sleep(5000);
-  // Pastikan berkas program tidak terkunci bila layanan lambat berhenti.
-  Exec('taskkill.exe', '/F /IM KOPINKA-Service.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('taskkill.exe', '/F /IM koperasi-rust.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Sleep(1000);
+  // Hentikan layanan secara berurutan dan tunggu sampai proses benar-benar
+  // berhenti. KOPINKA bergantung pada KOPINKA-PostgreSQL, sehingga PostgreSQL
+  // tidak bisa dihentikan selama KOPINKA masih berjalan. Tunggu juga sampai
+  // postgres.exe melepas DLL-nya agar berkas pgsql\bin tidak gagal diganti.
+  PsExe := GetPowerShellPath();
+  ScriptPath := ExpandConstant('{tmp}\kopinka-stop-services.ps1');
+  ScriptContent :=
+    'param([string]$AppDir)' + #13#10 +
+    '$ErrorActionPreference = ''SilentlyContinue''' + #13#10 +
+    'function Hentikan-Layanan([string]$Nama) {' + #13#10 +
+    '    $layanan = Get-Service -Name $Nama -ErrorAction SilentlyContinue' + #13#10 +
+    '    if (-not $layanan) { return }' + #13#10 +
+    '    if ($layanan.Status -ne ''Stopped'') {' + #13#10 +
+    '        try { Stop-Service -Name $Nama -Force -ErrorAction Stop } catch { }' + #13#10 +
+    '        for ($i = 0; $i -lt 45; $i++) {' + #13#10 +
+    '            $layanan = Get-Service -Name $Nama -ErrorAction SilentlyContinue' + #13#10 +
+    '            if (-not $layanan -or $layanan.Status -eq ''Stopped'') { break }' + #13#10 +
+    '            Start-Sleep -Seconds 1' + #13#10 +
+    '        }' + #13#10 +
+    '    }' + #13#10 +
+    '}' + #13#10 +
+    'Hentikan-Layanan ''KOPINKA''' + #13#10 +
+    'Hentikan-Layanan ''KOPINKA-PostgreSQL''' + #13#10 +
+    '$prefix = $AppDir.TrimEnd(''\'') + ''\''' + #13#10 +
+    '$namaProses = @(''postgres.exe'', ''pg_ctl.exe'', ''koperasi-rust.exe'', ''KOPINKA-Service.exe'', ''kopinka-launcher.exe'')' + #13#10 +
+    'for ($i = 0; $i -lt 20; $i++) {' + #13#10 +
+    '    $sisa = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {' + #13#10 +
+    '        $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and' + #13#10 +
+    '        ($namaProses -contains $_.Name)' + #13#10 +
+    '    })' + #13#10 +
+    '    if ($sisa.Count -eq 0) { break }' + #13#10 +
+    '    foreach ($proses in $sisa) {' + #13#10 +
+    '        Stop-Process -Id $proses.ProcessId -Force -ErrorAction SilentlyContinue' + #13#10 +
+    '    }' + #13#10 +
+    '    Start-Sleep -Seconds 1' + #13#10 +
+    '}' + #13#10 +
+    'Start-Sleep -Seconds 1' + #13#10 +
+    '$tersisa = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {' + #13#10 +
+    '    $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and' + #13#10 +
+    '    ($namaProses -contains $_.Name)' + #13#10 +
+    '})' + #13#10 +
+    'if ($tersisa.Count -gt 0) { exit 1 }' + #13#10 +
+    'exit 0' + #13#10;
+
+  SaveStringToFile(ScriptPath, ScriptContent, False);
+
+  if (not Exec(PsExe,
+    '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ScriptPath + '" -AppDir "' + ExpandConstant('{app}') + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
+  begin
+    Result := 'Gagal menghentikan layanan KOPINKA sebelum pembaruan. Tutup aplikasi lalu coba lagi.';
+    Exit;
+  end;
+
   Result := '';
 end;
 

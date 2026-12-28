@@ -58,6 +58,7 @@ interface Props {
     status: UpdateStatus;
     bisa_update: boolean;
     terpasang: boolean;
+    bisa_rollback: boolean;
     backups: BackupInfo[];
 }
 
@@ -73,10 +74,12 @@ interface UpdateStatus {
     state: string;
     step: string;
     progress: number;
+    mode: string;
     log: string[];
     started_at: string | null;
     finished_at: string | null;
     error: string | null;
+    rollback: string | null;
 }
 
 const langkahUpdate = [
@@ -166,16 +169,21 @@ function CommandRow({ label, command }: { label: string; command: string }) {
     );
 }
 
-export default function Index({ info, status: statusAwal, bisa_update, terpasang, backups }: Props) {
+export default function Index({ info, status: statusAwal, bisa_update, terpasang, bisa_rollback, backups }: Props) {
     const [proses, setProses] = useState<UpdateStatus>(statusAwal);
     const [terputus, setTerputus] = useState(false);
     const [membuatCadangan, setMembuatCadangan] = useState(false);
     const [berkasUnggahan, setBerkasUnggahan] = useState<File | null>(null);
     const [mengunggah, setMengunggah] = useState(false);
     const [konfirmasi, setKonfirmasi] = useState<{ aksi: 'pulihkan' | 'hapus' | 'unggah'; nama: string } | null>(null);
+    const [konfirmasiRollback, setKonfirmasiRollback] = useState(false);
     const sedangBerjalan = proses.state === 'running';
-    const modePemulihan = proses.step.toLowerCase().includes('pulih');
-    const sedangMemulihkan = sedangBerjalan && modePemulihan;
+    const modePemulihan = proses.mode === 'restore' || (!proses.mode && proses.step.toLowerCase().includes('pemulih'));
+    const modeRollback = proses.mode === 'rollback' || Boolean(proses.rollback);
+    const sedangRollback = sedangBerjalan && modeRollback;
+    const rollbackText = proses.rollback?.toLowerCase() ?? '';
+    const rollbackBerhasil = rollbackText.includes('berhasil') && !rollbackText.includes('gagal');
+    const persenProses = Math.min(100, Math.max(0, proses.progress));
 
     useEffect(() => {
         setProses(statusAwal);
@@ -207,7 +215,7 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
         };
 
         void periksaStatus();
-        const timer = window.setInterval(() => void periksaStatus(), 2000);
+        const timer = window.setInterval(() => void periksaStatus(), 1000);
 
         return () => {
             aktif = false;
@@ -217,7 +225,32 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
 
     const mulaiUpdate = () => {
         setTerputus(false);
+        setProses((sebelumnya) => ({
+            ...sebelumnya,
+            state: 'running',
+            step: 'Menyiapkan pembaruan',
+            progress: 2,
+            mode: terpasang ? 'update' : 'update-dev',
+            log: ['Pembaruan dimulai oleh administrator.'],
+            error: null,
+            rollback: null,
+        }));
         router.post('/pembaruan/jalankan', {}, { preserveScroll: true });
+    };
+
+    const mulaiRollback = () => {
+        setKonfirmasiRollback(false);
+        setTerputus(false);
+        setProses((sebelumnya) => ({
+            ...sebelumnya,
+            state: 'running',
+            step: 'Menyiapkan rollback',
+            progress: 2,
+            mode: 'rollback',
+            error: null,
+            rollback: 'Rollback sedang berjalan...',
+        }));
+        router.post('/pembaruan/rollback', {}, { preserveScroll: true });
     };
 
     const buatCadangan = () => {
@@ -285,7 +318,7 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                         <h1 className="text-2xl font-semibold tracking-tight">Pembaruan Aplikasi</h1>
                         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
                             {terpasang
-                                ? 'Periksa rilis terbaru, lalu unduh dan pasang pembaruan otomatis. Server akan berhenti sebentar saat installer berjalan.'
+                                ? 'Periksa rilis terbaru, lalu unduh dan pasang pembaruan otomatis. Server akan berhenti sebentar saat installer berjalan. Jika pembaruan gagal, versi sebelumnya dipulihkan otomatis.'
                                 : 'Periksa versi terbaru dari repositori GitHub, lalu perbarui aplikasi dengan satu klik. Catatan rilis dan panduan manual tetap tersedia sebagai cadangan.'}
                         </p>
                         {terpasang && (
@@ -360,16 +393,24 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                                     <div className="flex flex-wrap items-center gap-2">
                                         <h2 className="text-base font-semibold">
                                             {proses.state === 'running'
-                                                ? sedangMemulihkan
-                                                    ? 'Pemulihan database sedang berjalan'
-                                                    : 'Pembaruan sedang berjalan'
+                                                ? sedangRollback
+                                                    ? 'Rollback sedang berjalan'
+                                                    : modePemulihan
+                                                      ? 'Pemulihan database sedang berjalan'
+                                                      : 'Pembaruan sedang berjalan'
                                                 : proses.state === 'success'
-                                                  ? modePemulihan
-                                                      ? 'Pemulihan database berhasil'
-                                                      : 'Pembaruan berhasil'
-                                                  : modePemulihan
-                                                    ? 'Pemulihan database gagal'
-                                                    : 'Pembaruan gagal'}
+                                                  ? proses.mode === 'rollback'
+                                                      ? 'Rollback berhasil'
+                                                      : modePemulihan
+                                                        ? 'Pemulihan database berhasil'
+                                                        : 'Pembaruan berhasil'
+                                                  : proses.mode === 'rollback'
+                                                    ? 'Rollback gagal'
+                                                    : modePemulihan
+                                                      ? 'Pemulihan database gagal'
+                                                      : rollbackBerhasil
+                                                        ? 'Pembaruan gagal, versi sebelumnya dipulihkan'
+                                                        : 'Pembaruan gagal'}
                                         </h2>
                                         <Badge
                                             variant={
@@ -380,44 +421,98 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                                                       : 'default'
                                             }
                                         >
-                                            {proses.progress}%
+                                            {persenProses}%
                                         </Badge>
                                     </div>
                                     <p className="mt-1 text-sm text-muted-foreground">
                                         {proses.step}
-                                        {proses.error ? ` — ${proses.error}` : ''}
+                                        {proses.error && !rollbackBerhasil && !sedangRollback
+                                            ? ` — ${proses.error}`
+                                            : ''}
                                     </p>
                                 </div>
                             </div>
-                            {proses.state === 'success' && (
-                                <Button variant="outline" size="sm" onClick={() => router.reload()}>
-                                    <RefreshCw />
-                                    Muat Ulang Halaman
-                                </Button>
-                            )}
-                            {proses.state === 'failed' && bisa_update && (
-                                <Button size="sm" onClick={mulaiUpdate}>
-                                    <Play />
-                                    Coba Lagi
-                                </Button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {proses.state === 'success' && (
+                                    <Button variant="outline" size="sm" onClick={() => router.reload()}>
+                                        <RefreshCw />
+                                        Muat Ulang Halaman
+                                    </Button>
+                                )}
+                                {proses.state === 'failed' && bisa_update && bisa_rollback && !rollbackBerhasil && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setKonfirmasiRollback(true)}
+                                        disabled={sedangBerjalan}
+                                    >
+                                        <RotateCcw />
+                                        {proses.mode === 'rollback'
+                                            ? 'Coba Rollback Lagi'
+                                            : 'Kembalikan Versi Sebelumnya'}
+                                    </Button>
+                                )}
+                                {proses.state === 'failed' && bisa_update && (
+                                    <Button size="sm" onClick={mulaiUpdate}>
+                                        <Play />
+                                        Coba Lagi
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="mt-4 space-y-2">
+                            <div className="relative h-2.5 overflow-hidden rounded-full bg-muted">
+                                <div
+                                    className={`h-full rounded-full transition-all duration-500 ${
+                                        proses.state === 'success'
+                                            ? 'bg-success'
+                                            : proses.state === 'failed'
+                                              ? 'bg-destructive'
+                                              : 'bg-primary'
+                                    }`}
+                                    style={{ width: `${persenProses}%` }}
+                                />
+                                {sedangBerjalan && (
+                                    <div className="absolute inset-0 animate-pulse bg-primary/20" aria-hidden="true" />
+                                )}
+                            </div>
+                            <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                <span>
+                                    {proses.state === 'running'
+                                        ? 'Sedang diproses, jangan tutup halaman ini...'
+                                        : proses.state === 'success'
+                                          ? 'Proses selesai.'
+                                          : 'Proses gagal.'}
+                                </span>
+                                <span className="font-medium tabular-nums">{persenProses}%</span>
+                            </div>
+                            {terputus && (
+                                <p className="flex items-center gap-1.5 text-xs text-warning">
+                                    <WifiOff className="size-3.5" />
+                                    Koneksi terputus sementara karena server sedang restart. Menunggu server kembali...
+                                </p>
                             )}
                         </div>
 
-                        {proses.state === 'running' && (
-                            <div className="mt-4 space-y-2">
-                                <div className="h-2 overflow-hidden rounded-full bg-muted">
-                                    <div
-                                        className="h-full rounded-full bg-primary transition-all"
-                                        style={{ width: `${Math.min(100, Math.max(0, proses.progress))}%` }}
-                                    />
-                                </div>
-                                {terputus && (
-                                    <p className="flex items-center gap-1.5 text-xs text-warning">
-                                        <WifiOff className="size-3.5" />
-                                        Koneksi terputus sementara karena server sedang restart. Menunggu server
-                                        kembali...
-                                    </p>
+                        {proses.rollback && (
+                            <div
+                                className={`mt-4 flex items-start gap-2 rounded-lg border p-3 text-sm ${
+                                    rollbackBerhasil
+                                        ? 'border-success/40 bg-success/10 text-success'
+                                        : sedangRollback
+                                          ? 'border-primary/40 bg-primary/5 text-foreground'
+                                          : 'border-destructive/40 bg-destructive/10 text-destructive'
+                                }`}
+                            >
+                                {rollbackBerhasil ? (
+                                    <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+                                ) : sedangRollback ? (
+                                    <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin" />
+                                ) : (
+                                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                                 )}
+                                <span>{proses.rollback}</span>
                             </div>
                         )}
 
@@ -440,8 +535,13 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
 
                         {proses.state === 'running' && (
                             <p className="mt-3 text-xs text-muted-foreground">
-                                Jangan tutup halaman ini. Server akan restart otomatis{' '}
-                                {terpasang ? 'setelah installer selesai dipasang.' : 'setelah proses build selesai.'}
+                                {sedangRollback
+                                    ? 'Aplikasi sedang dikembalikan ke versi sebelumnya. Server akan menyala kembali otomatis setelah rollback selesai.'
+                                    : `Server akan restart otomatis ${
+                                          terpasang
+                                              ? 'setelah installer selesai dipasang.'
+                                              : 'setelah proses build selesai.'
+                                      } Jika pembaruan gagal, versi sebelumnya akan dipulihkan otomatis.`}
                             </p>
                         )}
                     </div>
@@ -859,6 +959,15 @@ export default function Index({ info, status: statusAwal, bisa_update, terpasang
                               ? 'Unggah & Pulihkan'
                               : 'Hapus'
                     }
+                />
+
+                <ConfirmDialog
+                    open={konfirmasiRollback}
+                    onOpenChange={setKonfirmasiRollback}
+                    onConfirm={mulaiRollback}
+                    title="Kembalikan ke Versi Sebelumnya"
+                    description="Aplikasi dan database akan dikembalikan ke kondisi sebelum pembaruan terakhir. Perubahan data yang dibuat setelah pembaruan akan hilang. Lanjutkan?"
+                    confirmLabel="Rollback Sekarang"
                 />
             </div>
         </>

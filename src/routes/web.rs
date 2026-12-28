@@ -208,6 +208,7 @@ fn app_routes(route: &mut Router) {
     // Pembaruan aplikasi
     route.get("/pembaruan", pembaruan::index);
     route.post("/pembaruan/jalankan", pembaruan::jalankan);
+    route.post("/pembaruan/rollback", pembaruan::rollback);
     route.get("/pembaruan/status", pembaruan::status);
     route.post("/pembaruan/backup", backup::store);
     route

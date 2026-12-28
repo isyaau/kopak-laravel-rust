@@ -148,35 +148,38 @@ export function PurchaseOrderSheet({
                 </tbody>
             </table>
 
-            {/* ====== Syarat dan ketentuan (bernomor) ====== */}
-            <div className="po-syarat">
-                <div className="po-syarat-title">Syarat dan Ketentuan</div>
-                <ol className="po-syarat-list">
-                    {terms.map((term, index) => (
-                        <li key={index} className="po-syarat-item">
-                            <span className="po-syarat-number">{index + 1}.</span>
-                            <span>{term || '\u00A0'}</span>
-                        </li>
-                    ))}
-                </ol>
-            </div>
-
-            {/* ====== Blok tanda tangan: 2 kolom sejajar ====== */}
-            <div className="po-sign">
-                <div className="po-sign-block">
-                    <div className="po-sign-head">
-                        <div>Pemohon</div>
-                    </div>
-                    <div className="po-sign-dash">{SIGNATURE_DOTS}</div>
-                    <div className="po-sign-name">{vendorName}</div>
+            {/* ====== Syarat, ketentuan, dan tanda tangan: jaga tetap satu blok ====== */}
+            <div className="po-after-table">
+                {/* ====== Syarat dan ketentuan (bernomor) ====== */}
+                <div className="po-syarat">
+                    <div className="po-syarat-title">Syarat dan Ketentuan</div>
+                    <ol className="po-syarat-list">
+                        {terms.map((term, index) => (
+                            <li key={index} className="po-syarat-item">
+                                <span className="po-syarat-number">{index + 1}.</span>
+                                <span>{term || '\u00A0'}</span>
+                            </li>
+                        ))}
+                    </ol>
                 </div>
-                <div className="po-sign-block">
-                    <div className="po-sign-head">
-                        <div>Koperasi Jasa Pegawai Industri Kereta Api</div>
-                        <div>KETUA</div>
+
+                {/* ====== Blok tanda tangan: 2 kolom sejajar ====== */}
+                <div className="po-sign">
+                    <div className="po-sign-block">
+                        <div className="po-sign-head">
+                            <div>Pemohon</div>
+                        </div>
+                        <div className="po-sign-dash">{SIGNATURE_DOTS}</div>
+                        <div className="po-sign-name">{vendorName}</div>
                     </div>
-                    <div className="po-sign-dash">{SIGNATURE_DOTS}</div>
-                    <div className="po-sign-name po-sign-name--bold">Drs. BUDI WAHJUNATO</div>
+                    <div className="po-sign-block">
+                        <div className="po-sign-head">
+                            <div>Koperasi Jasa Pegawai Industri Kereta Api</div>
+                            <div>KETUA</div>
+                        </div>
+                        <div className="po-sign-dash">{SIGNATURE_DOTS}</div>
+                        <div className="po-sign-name po-sign-name--bold">Drs. BUDI WAHJUNATO</div>
+                    </div>
                 </div>
             </div>
         </>

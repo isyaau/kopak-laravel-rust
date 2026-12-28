@@ -265,10 +265,12 @@ fn mulai_pemulihan(nama: &str, path: &Path) -> laravel::Result<Redirect> {
         state: "running".to_string(),
         step: "Menyiapkan pemulihan database".to_string(),
         progress: 2,
+        mode: "restore".to_string(),
         log: vec![format!("Pemulihan database dari {nama} dimulai oleh administrator.")],
         started_at: Some(laravel::now().format("%Y-%m-%d %H:%M:%S")),
         finished_at: None,
         error: None,
+        rollback: None,
     };
 
     if let Err(pesan) = pembaruan::tulis_status(&awal).and_then(|_| pembaruan::jalankan_skrip_update(Some(path))) {
@@ -276,10 +278,12 @@ fn mulai_pemulihan(nama: &str, path: &Path) -> laravel::Result<Redirect> {
             state: "failed".to_string(),
             step: "Pemulihan gagal dimulai".to_string(),
             progress: 0,
+            mode: "restore".to_string(),
             log: vec![format!("Tidak dapat menjalankan pemulihan database: {pesan}")],
             started_at: awal.started_at.clone(),
             finished_at: Some(laravel::now().format("%Y-%m-%d %H:%M:%S")),
             error: Some(pesan.to_string()),
+            rollback: None,
         };
         let _ = pembaruan::tulis_status(&gagal);
 

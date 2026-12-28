@@ -35,10 +35,12 @@ pub struct UpdateStatus {
     pub state: String,
     pub step: String,
     pub progress: u8,
+    pub mode: String,
     pub log: Vec<String>,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
     pub error: Option<String>,
+    pub rollback: Option<String>,
 }
 
 impl Default for UpdateStatus {
@@ -47,10 +49,12 @@ impl Default for UpdateStatus {
             state: "idle".to_string(),
             step: "Belum ada pembaruan yang dijalankan".to_string(),
             progress: 0,
+            mode: String::new(),
             log: Vec::new(),
             started_at: None,
             finished_at: None,
             error: None,
+            rollback: None,
         }
     }
 }
@@ -299,6 +303,7 @@ fn perintah_skrip(
     skrip: &std::path::Path,
     exe: &std::path::Path,
     restore: Option<&std::path::Path>,
+    rollback: bool,
 ) -> Command {
     let mut command = Command::new("powershell");
 
@@ -323,6 +328,10 @@ fn perintah_skrip(
         command.arg("-RestorePath").arg(berkas);
     }
 
+    if rollback {
+        command.arg("-Rollback");
+    }
+
     command
 }
 
@@ -331,13 +340,15 @@ fn jalankan_lewat_wmi(
     skrip: &std::path::Path,
     exe: &std::path::Path,
     restore: Option<&std::path::Path>,
+    rollback: bool,
 ) -> std::io::Result<bool> {
     // WMI membuat proses di luar job proses server, sehingga pembaruan tetap hidup
     // ketika server dihentikan sementara untuk dibangun ulang.
     let helper = r#"
 $ErrorActionPreference = 'Stop'
 $tambahan = ''
-if ($env:KOPINKA_RESTORE) { $tambahan = ' -RestorePath "' + $env:KOPINKA_RESTORE + '"' }
+if ($env:KOPINKA_RESTORE) { $tambahan += ' -RestorePath "' + $env:KOPINKA_RESTORE + '"' }
+if ($env:KOPINKA_ROLLBACK -eq '1') { $tambahan += ' -Rollback' }
 $cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File "' + $env:KOPINKA_SKRIP + '" -ProjectDir "' + $env:KOPINKA_ROOT + '" -ServerPid ' + $env:KOPINKA_PID + ' -ExePath "' + $env:KOPINKA_EXE + '" -StatusPath "' + $env:KOPINKA_STATUS + '"' + $tambahan
 $hasil = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; CurrentDirectory = $env:KOPINKA_ROOT }
 if ($hasil.ReturnValue -ne 0) { exit 1 }
@@ -359,6 +370,7 @@ if ($hasil.ReturnValue -ne 0) { exit 1 }
                 .map(|path| path.to_string_lossy().into_owned())
                 .unwrap_or_default(),
         )
+        .env("KOPINKA_ROLLBACK", if rollback { "1" } else { "" })
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log.try_clone()?))
@@ -394,7 +406,7 @@ fn skrip_update(root: &std::path::Path) -> std::io::Result<PathBuf> {
     Ok(tujuan)
 }
 
-pub(crate) fn jalankan_skrip_update(restore: Option<&std::path::Path>) -> std::io::Result<()> {
+fn jalankan_skrip_mode(restore: Option<&std::path::Path>, rollback: bool) -> std::io::Result<()> {
     let root = std::env::current_dir()?;
     let skrip = skrip_update(&root)?;
     let exe = std::env::current_exe()?;
@@ -412,7 +424,7 @@ pub(crate) fn jalankan_skrip_update(restore: Option<&std::path::Path>) -> std::i
 
         if !terpasang {
             let log = buka_log(&root)?;
-            let mut langsung = perintah_skrip(&root, &skrip, &exe, restore);
+            let mut langsung = perintah_skrip(&root, &skrip, &exe, restore, rollback);
 
             langsung.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
             langsung.creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
@@ -422,12 +434,12 @@ pub(crate) fn jalankan_skrip_update(restore: Option<&std::path::Path>) -> std::i
             }
         }
 
-        if jalankan_lewat_wmi(&root, &skrip, &exe, restore).unwrap_or(false) {
+        if jalankan_lewat_wmi(&root, &skrip, &exe, restore, rollback).unwrap_or(false) {
             return Ok(());
         }
 
         let log = buka_log(&root)?;
-        let mut cadangan = perintah_skrip(&root, &skrip, &exe, restore);
+        let mut cadangan = perintah_skrip(&root, &skrip, &exe, restore, rollback);
 
         cadangan.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
         cadangan.creation_flags(CREATE_NO_WINDOW);
@@ -437,13 +449,35 @@ pub(crate) fn jalankan_skrip_update(restore: Option<&std::path::Path>) -> std::i
     #[cfg(not(windows))]
     {
         let log = buka_log(&root)?;
-        let mut command = perintah_skrip(&root, &skrip, &exe, restore);
+        let mut command = perintah_skrip(&root, &skrip, &exe, restore, rollback);
 
         command.stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log));
         command.spawn()?;
     }
 
     Ok(())
+}
+
+pub(crate) fn jalankan_skrip_update(restore: Option<&std::path::Path>) -> std::io::Result<()> {
+    jalankan_skrip_mode(restore, false)
+}
+
+pub(crate) fn jalankan_skrip_rollback() -> std::io::Result<()> {
+    jalankan_skrip_mode(None, true)
+}
+
+fn snapshot_rollback() -> PathBuf {
+    std::env::current_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("storage")
+        .join("rollback")
+        .join("snapshot")
+}
+
+pub(crate) fn ada_snapshot_rollback() -> bool {
+    let folder = snapshot_rollback();
+
+    folder.join("manifest.json").is_file() && folder.join("app").is_dir()
 }
 
 pub(crate) fn proses_masih_segar() -> bool {
@@ -488,6 +522,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> Page {
             status => status_terkini(),
             bisa_update => boleh_update(&user),
             terpasang => mode_terpasang(),
+            bisa_rollback => mode_terpasang() && ada_snapshot_rollback(),
             backups => crate::http::handlers::backup::daftar(),
         },
     )
@@ -508,10 +543,12 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
         state: "running".to_string(),
         step: "Menyiapkan pembaruan".to_string(),
         progress: 2,
+        mode: if mode_terpasang() { "update" } else { "update-dev" }.to_string(),
         log: vec!["Pembaruan dimulai oleh administrator.".to_string()],
         started_at: Some(laravel::now().format("%Y-%m-%d %H:%M:%S")),
         finished_at: None,
         error: None,
+        rollback: None,
     };
 
     if let Err(pesan) = tulis_status(&awal).and_then(|_| jalankan_skrip_update(None)) {
@@ -519,10 +556,12 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
             state: "failed".to_string(),
             step: "Pembaruan gagal dimulai".to_string(),
             progress: 0,
+            mode: awal.mode.clone(),
             log: vec![format!("Tidak dapat menjalankan skrip pembaruan: {pesan}")],
             started_at: awal.started_at.clone(),
             finished_at: Some(laravel::now().format("%Y-%m-%d %H:%M:%S")),
             error: Some(pesan.to_string()),
+            rollback: None,
         };
         let _ = tulis_status(&gagal);
 
@@ -538,6 +577,68 @@ pub async fn jalankan(Authenticated(user): Authenticated<User>) -> laravel::Resu
         } else {
             "Pembaruan dimulai. Server akan restart otomatis; halaman ini akan memantau prosesnya."
         },
+    )?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn rollback(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+    if !boleh_update(&user) {
+        laravel::abort!(403);
+    }
+
+    if !mode_terpasang() || !ada_snapshot_rollback() {
+        inertia::flash(
+            "toast_error",
+            "Salinan versi sebelumnya tidak tersedia. Rollback tidak dapat dijalankan.",
+        )?;
+
+        return Ok(redirect!(index));
+    }
+
+    if baca_status().state == "running" && proses_masih_segar() {
+        inertia::flash(
+            "toast_error",
+            "Pembaruan sedang berjalan. Tunggu hingga selesai sebelum melakukan rollback.",
+        )?;
+
+        return Ok(redirect!(index));
+    }
+
+    let awal = UpdateStatus {
+        state: "running".to_string(),
+        step: "Menyiapkan rollback".to_string(),
+        progress: 2,
+        mode: "rollback".to_string(),
+        log: vec!["Rollback ke versi sebelumnya dimulai oleh administrator.".to_string()],
+        started_at: Some(laravel::now().format("%Y-%m-%d %H:%M:%S")),
+        finished_at: None,
+        error: None,
+        rollback: Some("Rollback sedang berjalan...".to_string()),
+    };
+
+    if let Err(pesan) = tulis_status(&awal).and_then(|_| jalankan_skrip_rollback()) {
+        let gagal = UpdateStatus {
+            state: "failed".to_string(),
+            step: "Rollback gagal dimulai".to_string(),
+            progress: 0,
+            mode: "rollback".to_string(),
+            log: vec![format!("Tidak dapat menjalankan skrip rollback: {pesan}")],
+            started_at: awal.started_at.clone(),
+            finished_at: Some(laravel::now().format("%Y-%m-%d %H:%M:%S")),
+            error: Some(pesan.to_string()),
+            rollback: Some("Rollback gagal dimulai.".to_string()),
+        };
+        let _ = tulis_status(&gagal);
+
+        inertia::flash("toast_error", format!("Rollback tidak dapat dimulai: {pesan}"))?;
+
+        return Ok(redirect!(index));
+    }
+
+    inertia::flash(
+        "toast",
+        "Rollback dimulai. Aplikasi akan dikembalikan ke versi sebelumnya; server berhenti sebentar lalu menyala kembali.",
     )?;
 
     Ok(redirect!(index))

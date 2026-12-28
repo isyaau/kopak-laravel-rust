@@ -48,9 +48,44 @@ export function PrintModal({ title, description, showHeader = true, children, on
                     </div>
 
                     <div className={`surat-sheet${showHeader ? '' : ' surat-sheet--plain'}`}>
-                        {showHeader && <SuratHeader />}
-                        {children}
-                        <SuratFooter />
+                        <div className="surat-preview">
+                            {showHeader && <SuratHeader />}
+                            {children}
+                            <SuratFooter />
+                        </div>
+
+                        {/* Tabel khusus cetak: thead/tfoot diulang browser di setiap halaman. */}
+                        <table className="surat-print-frame">
+                            {showHeader ? (
+                                <thead>
+                                    <tr>
+                                        <td>
+                                            <SuratHeader />
+                                        </td>
+                                    </tr>
+                                </thead>
+                            ) : (
+                                <thead className="surat-print-head-plain">
+                                    <tr>
+                                        <td>
+                                            <div className="surat-print-plain-space" />
+                                        </td>
+                                    </tr>
+                                </thead>
+                            )}
+                            <tbody>
+                                <tr>
+                                    <td className="surat-print-body">{children}</td>
+                                </tr>
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td>
+                                        <SuratFooter />
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
                     </div>
                 </div>
 
@@ -109,9 +144,33 @@ export function PrintSheetsModal({
                     <div className="surat-bulk-sheets">
                         {sheets.map((sheet, index) => (
                             <div key={index} className="surat-sheet surat-sheet--bulk">
-                                <SuratHeader />
-                                {sheet}
-                                <SuratFooter />
+                                <div className="surat-preview">
+                                    <SuratHeader />
+                                    {sheet}
+                                    <SuratFooter />
+                                </div>
+
+                                <table className="surat-print-frame">
+                                    <thead>
+                                        <tr>
+                                            <td>
+                                                <SuratHeader />
+                                            </td>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td className="surat-print-body">{sheet}</td>
+                                        </tr>
+                                    </tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <td>
+                                                <SuratFooter />
+                                            </td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
                             </div>
                         ))}
                     </div>

@@ -1,9 +1,10 @@
 [package]
 name = "koperasi-rust"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 rust-version = "1.99"
 publish = false
+default-run = "koperasi-rust"
 repository = "https://github.com/isyaau/kopak-laravel-rust"
 
 # Keep `app` as the library name when renaming the package.

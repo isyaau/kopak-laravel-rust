@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory = $true)][int]$ServerPid,
     [Parameter(Mandatory = $true)][string]$ExePath,
     [Parameter(Mandatory = $true)][string]$StatusPath,
-    [Parameter(Mandatory = $false)][string]$RestorePath = ''
+    [Parameter(Mandatory = $false)][string]$RestorePath = '',
+    [switch]$Rollback
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,15 +30,24 @@ catch {
 
 $script:Log = New-Object System.Collections.Generic.List[string]
 $script:State = 'running'
-$script:Step = 'Menyiapkan pembaruan'
+$script:Step = if ($Rollback) { 'Menyiapkan rollback' } elseif ($RestorePath) { 'Menyiapkan pemulihan' } else { 'Menyiapkan pembaruan' }
 $script:Progress = 2
 $script:PesanError = $null
+$script:RollbackStatus = $null
 $script:StartedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
 $script:FinishedAt = $null
 $script:ServerStopped = $false
 $script:Restarted = $false
+$script:RollbackDone = $false
+$script:DbBackup = $null
+$script:CommitAwal = $null
+$script:GitarDitarik = $false
+$script:InstallerDimulai = $false
 $script:Terpasang = Test-Path -LiteralPath (Join-Path $ProjectDir 'KOPINKA-Service.exe')
+$script:Mode = if ($Rollback) { 'rollback' } elseif ($RestorePath) { 'restore' } elseif ($script:Terpasang) { 'update' } else { 'update-dev' }
 $script:NamaLayanan = 'KOPINKA'
+$script:FolderRollback = Join-Path $ProjectDir 'storage\rollback\snapshot'
+$script:ManifestRollback = Join-Path $script:FolderRollback 'manifest.json'
 $script:RepoApi = if ($env:KOPINKA_UPDATE_API) {
     $env:KOPINKA_UPDATE_API.TrimEnd('/')
 }
@@ -50,16 +60,43 @@ function Simpan-Status {
         state       = $script:State
         step        = $script:Step
         progress    = [int]$script:Progress
+        mode        = $script:Mode
         log         = @($script:Log)
         started_at  = $script:StartedAt
         finished_at = $script:FinishedAt
         error       = $script:PesanError
+        rollback    = $script:RollbackStatus
     } | ConvertTo-Json -Depth 5 -Compress
 
-    $tmp = "$StatusPath.tmp"
+    $tmp = "$StatusPath.$PID.tmp"
     $utf8 = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText($tmp, $data, $utf8)
-    Move-Item -LiteralPath $tmp -Destination $StatusPath -Force
+    $pathStatus = $StatusPath
+
+    if (-not $pathStatus) {
+        $pathStatus = Join-Path $ProjectDir 'storage\logs\pembaruan-status.json'
+    }
+
+    $folderStatus = Split-Path -Parent $pathStatus
+
+    if ($folderStatus -and -not (Test-Path -LiteralPath $folderStatus)) {
+        New-Item -ItemType Directory -Force -Path $folderStatus | Out-Null
+    }
+
+    # Server dapat membaca berkas status saat skrip menulis; ulangi bila penggantian
+    # berkas gagal karena berkas sedang dibuka oleh proses lain.
+    for ($coba = 0; $coba -lt 12; $coba++) {
+        try {
+            [System.IO.File]::WriteAllText($tmp, $data, $utf8)
+            Move-Item -LiteralPath $tmp -Destination $pathStatus -Force
+            return
+        }
+        catch {
+            Start-Sleep -Milliseconds 100
+        }
+    }
+
+    [System.IO.File]::WriteAllText($pathStatus, $data, $utf8)
+    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
 }
 
 function Simpan-Baris([string]$baris) {
@@ -251,6 +288,329 @@ function Pulihkan-Database([string]$berkas) {
     Catat 'Database berhasil dipulihkan dari berkas cadangan.'
 }
 
+function Tunggu-Port([int]$port, [int]$detik = 60) {
+    for ($i = 0; $i -lt $detik; $i++) {
+        try {
+            $client = New-Object System.Net.Sockets.TcpClient
+            $client.Connect('127.0.0.1', $port)
+            $client.Close()
+            return $true
+        }
+        catch {
+            Start-Sleep -Seconds 1
+        }
+    }
+
+    return $false
+}
+
+function Pastikan-PostgreSQL {
+    $layanan = Get-Service -Name 'KOPINKA-PostgreSQL' -ErrorAction SilentlyContinue
+    $pgData = Join-Path $env:ProgramData 'KOPINKA\pgsql'
+    $url = Baca-Env 'DATABASE_URL'
+
+    if ($url -match '^postgres://[^:]+:[^@]+@[^:]+:(\d+)/') {
+        $dbPort = [int]$Matches[1]
+    }
+    else {
+        $dbPort = 5433
+    }
+
+    if (-not $layanan -and (Test-Path -LiteralPath (Join-Path $pgData 'PG_VERSION'))) {
+        $pgCtl = Join-Path $ProjectDir 'pgsql\bin\pg_ctl.exe'
+        if (-not (Test-Path -LiteralPath $pgCtl)) { $pgCtl = Cari-Tool 'pg_ctl' }
+
+        if ($pgCtl) {
+            Catat 'Mendaftarkan ulang layanan PostgreSQL...'
+            $sebelum = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                & $pgCtl 'register' '-N' 'KOPINKA-PostgreSQL' '-D' $pgData '-S' 'auto' '-U' 'NT AUTHORITY\NetworkService' 2>&1 |
+                    ForEach-Object { Simpan-Baris ([string]$_) }
+            }
+            finally {
+                $ErrorActionPreference = $sebelum
+            }
+        }
+    }
+
+    $layanan = Get-Service -Name 'KOPINKA-PostgreSQL' -ErrorAction SilentlyContinue
+
+    if ($layanan -and $layanan.Status -ne 'Running') {
+        try { Start-Service -Name 'KOPINKA-PostgreSQL' } catch { }
+    }
+
+    if (-not (Tunggu-Port $dbPort 60)) {
+        throw 'Layanan PostgreSQL tidak dapat dijalankan kembali saat rollback.'
+    }
+}
+
+function Cadangkan-Aplikasi([string]$dbBackup) {
+    $folderSementara = $script:FolderRollback + '.tmp'
+
+    if (Test-Path -LiteralPath $folderSementara) {
+        Remove-Item -LiteralPath $folderSementara -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    $folderApp = Join-Path $folderSementara 'app'
+    New-Item -ItemType Directory -Force -Path $folderApp | Out-Null
+
+    $itemRoot = @(
+        'koperasi-rust.exe',
+        'kopinka-launcher.exe',
+        'KOPINKA-Service.exe',
+        'KOPINKA-Service.xml',
+        '.env',
+        'public',
+        'resources',
+        'scripts',
+        'installer'
+    )
+
+    foreach ($nama in $itemRoot) {
+        $sumber = Join-Path $ProjectDir $nama
+
+        if (Test-Path -LiteralPath $sumber) {
+            Copy-Item -LiteralPath $sumber -Destination (Join-Path $folderApp $nama) -Recurse -Force
+        }
+    }
+
+    Get-ChildItem -LiteralPath $ProjectDir -Filter '*.dll' -File -ErrorAction SilentlyContinue |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $folderApp -Force }
+
+    $versi = ''
+    try {
+        $outputVersi = & $ExePath '--version' 2>$null | Select-Object -First 1
+        if ($outputVersi) { $versi = ([string]$outputVersi).Trim() }
+    }
+    catch {
+        # Versi hanya pelengkap informasi rollback.
+    }
+
+    $manifest = [ordered]@{
+        created_at = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        version    = $versi
+        db_backup  = if ($dbBackup) { Split-Path -Leaf $dbBackup } else { $null }
+    } | ConvertTo-Json -Depth 3
+
+    [System.IO.File]::WriteAllText(
+        (Join-Path $folderSementara 'manifest.json'),
+        $manifest,
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+
+    if (Test-Path -LiteralPath $script:FolderRollback) {
+        Remove-Item -LiteralPath $script:FolderRollback -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    Move-Item -LiteralPath $folderSementara -Destination $script:FolderRollback -Force
+    Catat 'Salinan aplikasi versi saat ini disimpan untuk rollback.'
+}
+
+function Kembalikan-Versi {
+    if (-not (Test-Path -LiteralPath $script:ManifestRollback)) {
+        throw 'Salinan versi sebelumnya tidak ditemukan. Rollback tidak dapat dilakukan.'
+    }
+
+    $manifest = Get-Content -LiteralPath $script:ManifestRollback -Raw | ConvertFrom-Json
+    $folderApp = Join-Path $script:FolderRollback 'app'
+
+    if (-not (Test-Path -LiteralPath $folderApp)) {
+        throw 'Berkas salinan versi sebelumnya tidak lengkap. Rollback tidak dapat dilakukan.'
+    }
+
+    Langkah 'Menghentikan layanan aplikasi untuk rollback' 25
+
+    $layananApp = Get-Service -Name $script:NamaLayanan -ErrorAction SilentlyContinue
+
+    if ($layananApp) {
+        try { Stop-Service -Name $script:NamaLayanan -Force -ErrorAction SilentlyContinue } catch { }
+
+        for ($i = 0; $i -lt 25; $i++) {
+            $layananApp = Get-Service -Name $script:NamaLayanan -ErrorAction SilentlyContinue
+            if (-not $layananApp -or $layananApp.Status -eq 'Stopped') { break }
+            Start-Sleep -Seconds 1
+        }
+    }
+
+    Stop-Process -Id $ServerPid -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 1
+
+    Langkah 'Menyiapkan layanan PostgreSQL' 38
+    Pastikan-PostgreSQL
+
+    if ($manifest.db_backup) {
+        $berkasDb = Join-Path $ProjectDir ('storage\backups\' + [string]$manifest.db_backup)
+
+        if (Test-Path -LiteralPath $berkasDb) {
+            Langkah 'Memulihkan database sebelum pembaruan' 50
+            Pulihkan-Database $berkasDb
+        }
+        else {
+            Catat ("Peringatan: cadangan database rollback tidak ditemukan ({0}). Data saat ini dipertahankan." -f $manifest.db_backup)
+        }
+    }
+
+    Langkah 'Mengembalikan berkas aplikasi versi sebelumnya' 68
+
+    foreach ($item in Get-ChildItem -LiteralPath $folderApp -Force) {
+        $tujuan = Join-Path $ProjectDir $item.Name
+
+        if ($item.PSIsContainer) {
+            if (Test-Path -LiteralPath $tujuan) {
+                Remove-Item -LiteralPath $tujuan -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        Copy-Item -LiteralPath $item.FullName -Destination $tujuan -Recurse -Force
+    }
+
+    $xmlLayanan = Join-Path $ProjectDir 'KOPINKA-Service.xml'
+    $templateXml = Join-Path $ProjectDir 'installer\KOPINKA-Service.xml.template'
+
+    if ((-not (Test-Path -LiteralPath $xmlLayanan)) -and (Test-Path -LiteralPath $templateXml)) {
+        Copy-Item -LiteralPath $templateXml -Destination $xmlLayanan -Force
+    }
+
+    Langkah 'Menjalankan kembali layanan aplikasi' 82
+
+    $layananApp = Get-Service -Name $script:NamaLayanan -ErrorAction SilentlyContinue
+    $serviceExe = Join-Path $ProjectDir 'KOPINKA-Service.exe'
+
+    if (-not $layananApp -and (Test-Path -LiteralPath $serviceExe)) {
+        $sebelum = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & $serviceExe 'install' 2>&1 | ForEach-Object { Simpan-Baris ([string]$_) }
+        }
+        finally {
+            $ErrorActionPreference = $sebelum
+        }
+        Start-Sleep -Seconds 2
+    }
+
+    $layananApp = Get-Service -Name $script:NamaLayanan -ErrorAction SilentlyContinue
+
+    if ($layananApp) {
+        Start-Service -Name $script:NamaLayanan
+    }
+    elseif ($script:Terpasang) {
+        throw 'Layanan KOPINKA tidak dapat dipasang kembali saat rollback.'
+    }
+    else {
+        Start-Process -FilePath $ExePath -ArgumentList 'serve' -WorkingDirectory $ProjectDir -WindowStyle Hidden
+    }
+
+    $script:Restarted = $true
+    $script:ServerStopped = $false
+
+    if (-not (Tunggu-Server 84 98)) {
+        throw 'Aplikasi tidak merespons setelah berkas versi sebelumnya dikembalikan.'
+    }
+
+    Langkah 'Rollback selesai' 100
+}
+
+function Kembalikan-Dev {
+    if (-not $script:CommitAwal) {
+        throw 'Commit awal tidak diketahui. Rollback kode pengembangan tidak dapat dilakukan.'
+    }
+
+    Langkah 'Menghentikan server untuk rollback' 20
+    Hentikan-Server
+
+    Langkah 'Menyiapkan layanan PostgreSQL' 30
+    Pastikan-PostgreSQL
+
+    if ($script:DbBackup -and (Test-Path -LiteralPath $script:DbBackup)) {
+        Langkah 'Memulihkan database sebelum pembaruan' 40
+        Pulihkan-Database $script:DbBackup
+    }
+
+    Langkah ('Mengembalikan kode ke commit {0}' -f $script:CommitAwal.Substring(0, [Math]::Min(7, $script:CommitAwal.Length))) 52
+    Jalankan 'git' @('reset', '--hard', $script:CommitAwal)
+
+    Langkah 'Memasang dependensi frontend' 62
+    Jalankan 'cmd' @('/c', 'npm install --no-audit --no-fund')
+
+    Langkah 'Membangun ulang aset frontend' 74
+    Jalankan 'cmd' @('/c', 'npm run build')
+
+    Langkah 'Membangun ulang aplikasi Rust' 86
+    $profil = if ($ExePath -match '\\release\\') { @('build', '--release') } else { @('build') }
+    Jalankan 'cargo' $profil
+
+    Langkah 'Menjalankan kembali server' 95
+    Mulai-Server
+
+    if (-not (Tunggu-Server 95 99)) {
+        throw 'Server tidak merespons setelah kode versi sebelumnya dikembalikan.'
+    }
+
+    Langkah 'Rollback selesai' 100
+}
+
+function Unduh-Berkas([string]$url, [string]$berkas, [hashtable]$headers, [string]$namaTampilan, [int]$progresAwal = 24, [int]$progresAkhir = 48) {
+    $request = [System.Net.HttpWebRequest]::Create($url)
+    $request.UserAgent = 'koperasi-kopinka-updater'
+    $request.Timeout = 60000
+    $request.ReadWriteTimeout = 600000
+    $request.AllowAutoRedirect = $true
+
+    if ($headers) {
+        foreach ($kunci in $headers.Keys) {
+            $request.Headers[$kunci] = [string]$headers[$kunci]
+        }
+    }
+
+    $response = $null
+    $inputStream = $null
+    $outputStream = $null
+
+    try {
+        $response = $request.GetResponse()
+        $total = [int64]$response.ContentLength
+        $inputStream = $response.GetResponseStream()
+        $outputStream = [System.IO.File]::Create($berkas)
+        $buffer = New-Object byte[] (1024 * 1024)
+        $terbaca = [int64]0
+        $terakhir = [DateTime]::MinValue
+
+        while (($jumlah = $inputStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+            $outputStream.Write($buffer, 0, $jumlah)
+            $terbaca += $jumlah
+
+            if (((Get-Date) - $terakhir).TotalMilliseconds -ge 500) {
+                $script:Progress = if ($total -gt 0) {
+                    [int]($progresAwal + (($terbaca / [double]$total) * ($progresAkhir - $progresAwal)))
+                }
+                else {
+                    [int](($progresAwal + $progresAkhir) / 2)
+                }
+
+                $mbTerbaca = [math]::Round($terbaca / 1MB, 1)
+
+                if ($total -gt 0) {
+                    $mbTotal = [math]::Round($total / 1MB, 1)
+                    $persen = [math]::Round(($terbaca / [double]$total) * 100)
+                    $script:Step = ('Mengunduh {0} ({1}/{2} MB - {3}%)' -f $namaTampilan, $mbTerbaca, $mbTotal, $persen)
+                }
+                else {
+                    $script:Step = ('Mengunduh {0} ({1} MB)' -f $namaTampilan, $mbTerbaca)
+                }
+
+                Simpan-Status
+                $terakhir = Get-Date
+            }
+        }
+    }
+    finally {
+        if ($outputStream) { $outputStream.Dispose() }
+        if ($inputStream) { $inputStream.Dispose() }
+        if ($response) { $response.Dispose() }
+    }
+}
+
 function Token-GitHub {
     $token = $env:GITHUB_TOKEN
 
@@ -312,14 +672,13 @@ function Unduh-Installer($rilis) {
     try {
         if ($token) {
             # Repositori privat: unduhan aset harus lewat API dengan token.
-            Invoke-WebRequest -Uri $aset.url -UseBasicParsing -OutFile $berkas -TimeoutSec 1800 -Headers @{
-                'User-Agent'    = 'koperasi-kopinka-updater'
+            Unduh-Berkas -url ([string]$aset.url) -berkas $berkas -headers @{
                 'Accept'        = 'application/octet-stream'
                 'Authorization' = 'Bearer ' + $token
-            }
+            } -namaTampilan ([string]$aset.name) -progresAwal 34 -progresAkhir 58
         }
         else {
-            Invoke-WebRequest -Uri $aset.browser_download_url -UseBasicParsing -OutFile $berkas -TimeoutSec 1800
+            Unduh-Berkas -url ([string]$aset.browser_download_url) -berkas $berkas -headers @{} -namaTampilan ([string]$aset.name) -progresAwal 34 -progresAkhir 58
         }
     }
     catch {
@@ -351,15 +710,29 @@ function Pasang-Installer([string]$berkas) {
 
     Catat 'Menjalankan installer KOPINKA...'
 
-    $proses = Start-Process -FilePath $berkas -Wait -PassThru -ArgumentList @(
+    $proses = Start-Process -FilePath $berkas -PassThru -ArgumentList @(
         '/VERYSILENT',
         '/SUPPRESSMSGBOXES',
         '/NORESTART',
         '/FORCECLOSEAPPLICATIONS',
         ('/LOG=' + $log)
     )
+    $mulai = Get-Date
 
-    Catat ("Installer selesai dengan kode {0}. Log: {1}" -f $proses.ExitCode, $log)
+    while (-not $proses.HasExited) {
+        Start-Sleep -Milliseconds 750
+        $detik = [int]((Get-Date) - $mulai).TotalSeconds
+        $script:Progress = [Math]::Min(80, 62 + [int]($detik / 4))
+        $script:Step = ('Memasang pembaruan (installer berjalan, {0} detik)' -f $detik)
+        Simpan-Status
+    }
+
+    $proses.WaitForExit()
+    $kode = $proses.ExitCode
+    $script:Progress = 82
+    $script:Step = 'Installer selesai dijalankan'
+    Simpan-Status
+    Catat ("Installer selesai dengan kode {0}. Log: {1}" -f $kode, $log)
 
     if ($proses.ExitCode -ne 0) {
         throw ("Installer gagal dengan kode {0}. Lihat log: {1}" -f $proses.ExitCode, $log)
@@ -416,6 +789,7 @@ function Mulai-Server {
     }
 
     $script:Restarted = $true
+    $script:ServerStopped = $false
     Start-Sleep -Seconds 3
 }
 
@@ -435,14 +809,31 @@ function Dikelola-Nodemon {
     return $false
 }
 
-function Tunggu-Server {
-    for ($i = 0; $i -lt 90; $i++) {
+function Tunggu-Server([int]$progresAwal = 0, [int]$progresAkhir = 0) {
+    $maksimal = 90
+
+    for ($i = 0; $i -lt $maksimal; $i++) {
         Start-Sleep -Seconds 2
+
+        if ($progresAwal -gt 0 -and $progresAkhir -gt $progresAwal) {
+            $script:Progress = [Math]::Min(
+                $progresAkhir,
+                $progresAwal + [int](($i / [double]$maksimal) * ($progresAkhir - $progresAwal))
+            )
+            Simpan-Status
+        }
 
         try {
             $response = Invoke-WebRequest -Uri (Alamat-Aplikasi) -UseBasicParsing -TimeoutSec 3
 
-            if ($response.StatusCode -eq 200) { return $true }
+            if ($response.StatusCode -eq 200) {
+                if ($progresAwal -gt 0 -and $progresAkhir -gt $progresAwal) {
+                    $script:Progress = $progresAkhir
+                    Simpan-Status
+                }
+
+                return $true
+            }
         }
         catch {
             # Server masih dibangun ulang; coba lagi.
@@ -462,7 +853,25 @@ try {
         Catat 'Server sedang dikelola nodemon (mode pengembangan).'
     }
 
-    if ($RestorePath) {
+    if ($Rollback) {
+        Langkah 'Memeriksa salinan versi sebelumnya' 5
+
+        if (-not (Test-Path -LiteralPath $script:ManifestRollback)) {
+            throw 'Salinan versi sebelumnya tidak ditemukan. Rollback tidak dapat dilakukan.'
+        }
+
+        $script:RollbackStatus = 'Rollback sedang berjalan...'
+        Catat 'Rollback manual dimulai oleh administrator.'
+        Kembalikan-Versi
+
+        $script:RollbackStatus = 'Rollback berhasil. Aplikasi kembali ke versi sebelumnya.'
+        $script:State = 'success'
+        $script:Step = 'Rollback selesai - aplikasi kembali ke versi sebelumnya'
+        $script:Progress = 100
+        $script:FinishedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        Catat 'Rollback berhasil. Aplikasi kembali berjalan dengan versi sebelumnya.'
+    }
+    elseif ($RestorePath) {
         if (-not (Test-Path -LiteralPath $RestorePath)) {
             throw "Berkas cadangan tidak ditemukan: $RestorePath"
         }
@@ -487,20 +896,24 @@ try {
     }
     elseif ($script:Terpasang) {
         Langkah 'Mencadangkan database' 6
-        Cadangkan-Database 'sebelum-update' | Out-Null
+        $script:DbBackup = Cadangkan-Database 'sebelum-update'
 
-        Langkah 'Memeriksa rilis terbaru' 18
+        Langkah 'Menyimpan salinan aplikasi untuk rollback' 12
+        Cadangkan-Aplikasi $script:DbBackup
+
+        Langkah 'Memeriksa rilis terbaru' 22
         $rilis = Ambil-Rilis
 
-        Langkah ('Mengunduh installer {0}' -f $rilis.tag_name) 32
+        Langkah ('Mengunduh installer {0}' -f $rilis.tag_name) 34
         $berkasInstaller = Unduh-Installer $rilis
 
-        Langkah 'Memasang pembaruan' 58
+        Langkah 'Memasang pembaruan' 62
+        $script:InstallerDimulai = $true
         Pasang-Installer $berkasInstaller
 
-        Langkah 'Menunggu layanan KOPINKA menyala kembali' 85
+        Langkah 'Menunggu layanan KOPINKA menyala kembali' 84
 
-        if (-not (Tunggu-Server)) {
+        if (-not (Tunggu-Server 84 98)) {
             throw 'Layanan KOPINKA tidak merespons setelah pembaruan dipasang. Periksa log instalasi di C:\ProgramData\KOPINKA\install.log.'
         }
 
@@ -514,10 +927,19 @@ try {
     }
     else {
         Langkah 'Mencadangkan database' 6
-        Cadangkan-Database 'sebelum-update' | Out-Null
+        $script:DbBackup = Cadangkan-Database 'sebelum-update'
+
+        try {
+            $commit = & git rev-parse HEAD 2>$null | Select-Object -First 1
+            if ($commit) { $script:CommitAwal = ([string]$commit).Trim() }
+        }
+        catch {
+            # Rollback kode pengembangan dilewati bila commit awal tidak dapat dibaca.
+        }
 
         Langkah 'Menarik kode terbaru dari GitHub' 14
         Jalankan 'git' @('pull', '--ff-only')
+        $script:GitarDitarik = $true
 
         Langkah 'Memasang dependensi frontend' 30
         Jalankan 'cmd' @('/c', 'npm install --no-audit --no-fund')
@@ -531,7 +953,7 @@ try {
             (Get-Item -LiteralPath $berkasPantau).LastWriteTime = Get-Date
             Catat 'Perubahan terdeteksi oleh nodemon. Menunggu server siap...'
 
-            if (-not (Tunggu-Server)) {
+            if (-not (Tunggu-Server 65 85)) {
                 throw 'Server tidak kembali setelah dibangun ulang oleh nodemon.'
             }
 
@@ -561,6 +983,10 @@ try {
 
             Langkah 'Menjalankan kembali server' 94
             Mulai-Server
+
+            if (-not (Tunggu-Server 94 99)) {
+                throw 'Server tidak merespons setelah pembaruan selesai dibangun.'
+            }
         }
 
         $script:State = 'success'
@@ -571,19 +997,90 @@ try {
     }
 }
 catch {
-    $script:State = 'failed'
-    $script:Step = if ($RestorePath) { 'Pemulihan gagal' } else { 'Pembaruan gagal' }
-    $script:PesanError = $_.Exception.Message
-    $script:FinishedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
-    Catat ("Gagal: {0}" -f $_.Exception.Message)
+    $galat = $_.Exception.Message
+    $script:PesanError = $galat
+    Catat ("Gagal: {0}" -f $galat)
 
-    if ($script:ServerStopped) {
-        try { Mulai-Server }
-        catch { Catat ("Server tidak dapat dijalankan ulang: {0}" -f $_.Exception.Message) }
+    $rollbackDicoba = $false
+    $rollbackBerhasil = $false
+
+    if (-not $RestorePath -and -not $Rollback) {
+        if ($script:Mode -eq 'update' -and $script:InstallerDimulai -and (Test-Path -LiteralPath $script:ManifestRollback)) {
+            $rollbackDicoba = $true
+            $script:State = 'running'
+            $script:RollbackStatus = 'Rollback otomatis sedang berjalan...'
+            $script:Restarted = $false
+            Catat 'Mencoba mengembalikan aplikasi ke versi sebelumnya...'
+
+            try {
+                Kembalikan-Versi
+                $rollbackBerhasil = $true
+                $script:RollbackStatus = 'Rollback otomatis berhasil. Aplikasi kembali ke versi sebelumnya.'
+                Catat 'Rollback otomatis berhasil. Aplikasi kembali ke versi sebelumnya.'
+            }
+            catch {
+                $script:RollbackStatus = ('Rollback otomatis gagal: {0}' -f $_.Exception.Message)
+                $script:Restarted = $false
+                Catat ("Rollback otomatis gagal: {0}" -f $_.Exception.Message)
+            }
+        }
+        elseif ($script:Mode -eq 'update-dev' -and $script:GitarDitarik -and $script:CommitAwal) {
+            $rollbackDicoba = $true
+            $script:State = 'running'
+            $script:RollbackStatus = 'Rollback otomatis sedang berjalan...'
+            $script:Restarted = $false
+            Catat 'Mencoba mengembalikan kode dan database ke kondisi sebelum pembaruan...'
+
+            try {
+                Kembalikan-Dev
+                $rollbackBerhasil = $true
+                $script:RollbackStatus = 'Rollback otomatis berhasil. Kode dan database dikembalikan ke versi sebelumnya.'
+                Catat 'Rollback otomatis berhasil. Kode dan database dikembalikan.'
+            }
+            catch {
+                $script:RollbackStatus = ('Rollback otomatis gagal: {0}' -f $_.Exception.Message)
+                $script:Restarted = $false
+                Catat ("Rollback otomatis gagal: {0}" -f $_.Exception.Message)
+            }
+        }
     }
-    elseif ($script:Terpasang -and -not $RestorePath) {
-        # Installer mungkin berhenti di tengah jalan dan mematikan layanan.
-        Pastikan-Layanan
+
+    if ($rollbackDicoba -and $rollbackBerhasil) {
+        $script:Step = if ($script:Mode -eq 'update-dev') {
+            'Pembaruan gagal - kode dan database dikembalikan ke versi sebelumnya'
+        }
+        else {
+            'Pembaruan gagal - aplikasi dikembalikan ke versi sebelumnya'
+        }
+    }
+    elseif ($rollbackDicoba) {
+        $script:Step = 'Pembaruan gagal - rollback tidak berhasil'
+    }
+    elseif ($RestorePath) {
+        $script:Step = 'Pemulihan gagal'
+        $script:RollbackStatus = $null
+    }
+    elseif ($Rollback) {
+        $script:Step = 'Rollback gagal'
+        $script:RollbackStatus = ('Rollback gagal: {0}' -f $galat)
+    }
+    else {
+        $script:Step = 'Pembaruan gagal'
+        $script:RollbackStatus = $null
+    }
+
+    $script:State = 'failed'
+    $script:FinishedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+
+    if (-not $rollbackBerhasil) {
+        if ($script:Terpasang -and -not $RestorePath) {
+            # Installer mungkin berhenti di tengah jalan dan mematikan layanan.
+            Pastikan-Layanan
+        }
+        elseif ($script:ServerStopped) {
+            try { $script:Restarted = $false; Mulai-Server }
+            catch { Catat ("Server tidak dapat dijalankan ulang: {0}" -f $_.Exception.Message) }
+        }
     }
 }
 finally {

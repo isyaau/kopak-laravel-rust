@@ -240,19 +240,17 @@ textarea:focus-visible {
 }
 
 /* ===== Surat: cetak (PO & SJN) =====
-   Modal `.surat-modal` berisi `.surat-sheet` berisi `.surat-content`.
-   Saat window.print() dipanggil dari tombol di modal:
-   - header logo di-`fixed` ke atas, footer di-`fixed` ke bawah.
-   - `@page` memberi margin atas/bawah 20mm; `print-color-adjust: exact`
-     memastikan pita merah & abu-abu ikut tercetak.
-   - header & footer *di luar* konten: konten yang panjang akan
-     overflow di balik mereka (tidak menambah halaman kedua).
+   Modal `.surat-modal` berisi `.surat-sheet`.
+   Di layar, `.surat-preview` menampilkan pratinjau kertas A4.
+   Saat dicetak, `.surat-print-frame` (tabel) dipakai agar browser mengulang
+   header (`thead`) dan footer (`tfoot`) di setiap halaman, sementara konten
+   mengalir di antara keduanya tanpa tertutup atau terpotong.
 */
 .surat-sheet {
     width: 210mm; /* A4 penuh; pratinjau modal = hasil cetak */
     min-height: 297mm;
     margin: 0 auto;
-    padding: 32mm 15mm; /* atas/bawah memberi ruang untuk header & footer */
+    padding: 32mm 15mm 34mm; /* atas/bawah memberi ruang untuk header & footer */
     background: #fff;
     color: #111;
     font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
@@ -260,11 +258,17 @@ textarea:focus-visible {
     line-height: 1.5;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
     position: relative;
+    orphans: 3;
+    widows: 3;
 }
 
 /* Varian tanpa header logo otomatis (surat menyusun header sendiri). */
 .surat-sheet--plain {
     padding-top: 15mm;
+}
+
+.surat-print-frame {
+    display: none;
 }
 
 /* Header: logo KOPINKA di pojok KANAN atas, menempel ke atas halaman. */
@@ -1132,6 +1136,37 @@ textarea:focus-visible {
     margin-top: 2px;
 }
 
+/* Blok teks/tanda tangan di bawah tabel harus tetap utuh dan pindah ke
+   halaman berikutnya bila tidak cukup ruang, agar tidak terpotong saat cetak. */
+.surat-keep,
+.surat-sign,
+.sjn-sign,
+.po-syarat,
+.po-sign,
+.po-after-table,
+.kasbon-sign,
+.tagihan-sign,
+.bakp-sign {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+/* Baris tabel tidak boleh terbelah di tengah halaman. */
+.surat-table tr,
+.sjn-table tr,
+.po-table tr,
+.kasbon-table tr,
+.tagihan-table tr,
+.bakp-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.surat-table thead,
+.bakp-table thead {
+    display: table-header-group;
+}
+
 /* Cetak massal: beberapa kertas ditumpuk dengan jarak saat pratinjau layar. */
 .surat-bulk-sheets {
     display: flex;
@@ -1184,14 +1219,20 @@ textarea:focus-visible {
         border-radius: 0 !important;
         background: #fff !important;
         box-shadow: none !important;
-        /* Tailwind v4 memakai properti `translate`/`scale` (bukan `transform`).
-           Lightning CSS menggabungkan `translate:none` ke `transform` saat build,
-           sehingga reset lewat variabel di bawah ini yang paling andal. */
+        /* Tailwind v4 memakai properti `translate`/`scale`/`rotate` (bukan `transform`).
+           Nilai `translate: 0 0` tetap membuat containing block untuk elemen `fixed`,
+           sehingga header/footer tidak ikut berulang di setiap halaman cetak.
+           Semua properti transform harus benar-benar `none`. */
         --tw-translate-x: 0 !important;
         --tw-translate-y: 0 !important;
         --tw-scale-x: 1 !important;
         --tw-scale-y: 1 !important;
         --tw-scale-z: 1 !important;
+        /* Pakai var() agar minifier tidak menggabungkan `translate/scale/rotate`
+           menjadi `transform:none` saja (properti individual tetap terpisah). */
+        translate: var(--surat-transform-reset, none) !important;
+        scale: var(--surat-transform-reset, none) !important;
+        rotate: var(--surat-transform-reset, none) !important;
         transform: none !important;
         animation: none !important;
     }
@@ -1212,8 +1253,69 @@ textarea:focus-visible {
         width: 210mm;
         box-shadow: none;
         margin: 0;
+        padding: 0 !important;
         /* 296mm (bukan 297mm) agar pembulatan browser tidak menambah halaman kosong. */
         min-height: 296mm;
+        background: #fff !important;
+    }
+
+    .surat-preview {
+        display: none !important;
+    }
+
+    /* Tabel cetak: header/footer menjadi table-header/footer-group sehingga
+       otomatis diulang di setiap halaman oleh browser (termasuk Edge/Chrome). */
+    .surat-print-frame {
+        display: table !important;
+        width: 100% !important;
+        height: 296mm;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .surat-print-frame > thead {
+        display: table-header-group;
+    }
+
+    .surat-print-frame > tfoot {
+        display: table-footer-group;
+    }
+
+    .surat-print-frame > thead > tr > td,
+    .surat-print-frame > tbody > tr > td,
+    .surat-print-frame > tfoot > tr > td {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        vertical-align: top;
+    }
+
+    /* Satu baris pembungkus harus boleh terbelah agar konten panjang bisa
+       mengalir lintas halaman; baris tabel di dalam konten tetap dijaga utuh. */
+    .surat-print-frame > tbody > tr {
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+    }
+
+    .surat-print-frame .surat-header {
+        position: static;
+        padding: 8mm 15mm 6mm;
+    }
+
+    .surat-print-frame .surat-footer {
+        position: relative;
+        bottom: auto;
+        left: auto;
+        right: auto;
+        padding: 4mm 15mm 6mm;
+    }
+
+    .surat-print-frame .surat-print-body {
+        padding: 0 15mm !important;
+    }
+
+    .surat-print-frame .surat-print-plain-space {
+        height: 15mm;
     }
 
     /* Cetak massal: tiap surat mulai di halaman baru, tanpa jarak layar. */

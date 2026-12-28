@@ -134,14 +134,15 @@ export default function Show({ barang_pengadaan, kategori, spk }: Props) {
                                     </tr>
                                 </tbody>
                             </table>
+                        </SuratContent>
 
+                        <div className="surat-keep">
                             <div className="mt-3 text-[11px] leading-relaxed">
                                 Barang tersebut akan diproses sesuai kontrak pengadaan dan tidak boleh melampaui harga
                                 maksimal yang tercantum di atas.
                             </div>
-                        </SuratContent>
-
-                        <SuratSignature place="Madiun" date={today} />
+                            <SuratSignature place="Madiun" date={today} />
+                        </div>
                     </PrintModal>
                 )}
             </DetailModal>

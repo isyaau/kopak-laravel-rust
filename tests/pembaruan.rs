@@ -124,6 +124,18 @@ async fn regular_users_cannot_start_an_update(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
+async fn regular_users_cannot_roll_back_an_update(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.post("/pembaruan/rollback")
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn regular_users_cannot_manage_database_backups(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let nama = "manual-20261215-120000.dump";

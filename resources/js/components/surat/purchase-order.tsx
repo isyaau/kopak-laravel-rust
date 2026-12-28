@@ -167,7 +167,7 @@ export function PurchaseOrderSheet({
                 <div className="po-sign">
                     <div className="po-sign-block">
                         <div className="po-sign-head">
-                            <div>Pemohon</div>
+                            <div>Vendor</div>
                         </div>
                         <div className="po-sign-dash">{SIGNATURE_DOTS}</div>
                         <div className="po-sign-name">{vendorName}</div>

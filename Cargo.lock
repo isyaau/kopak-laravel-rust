@@ -2183,7 +2183,7 @@ dependencies = [
 
 [[package]]
 name = "koperasi-rust"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "calamine",
  "laravel-rust",

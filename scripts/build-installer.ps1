@@ -141,6 +141,8 @@ else {
         'C:\Program Files\Inno Setup 7\ISCC.exe',
         'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
         'C:\Program Files\Inno Setup 6\ISCC.exe',
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity IDE\resources\app\node_modules\innosetup\bin\ISCC.exe')
     ) | Where-Object { Test-Path -LiteralPath $_ }
 
@@ -182,9 +184,12 @@ if (-not $ReleaseNotes) {
 }
 
 Catat ("Membuat rilis {0} di GitHub..." -f $tag)
+$ErrorActionPreference = 'Continue'
 & gh release view $tag *> $null
+$rilisSudahAda = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = 'Stop'
 
-if ($LASTEXITCODE -eq 0) {
+if ($rilisSudahAda) {
     Catat ("Rilis {0} sudah ada; mengganti aset installer dan catatan rilis..." -f $tag)
     & gh release upload $tag $hasil --clobber
 
